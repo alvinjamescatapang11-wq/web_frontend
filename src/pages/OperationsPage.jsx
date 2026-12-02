@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bell, CalendarDays, Check, Megaphone, MessageCircle, Plus, Send, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
@@ -13,6 +13,7 @@ const localInputTime = () => {
 
 export default function OperationsPage() {
   const { user } = useAuth();
+  const messageListRef = useRef(null);
   const [notifications, setNotifications] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [messages, setMessages] = useState([]);
@@ -30,6 +31,12 @@ export default function OperationsPage() {
   const [error, setError] = useState('');
   const canManage = ['cao_admin', 'cao_staff', 'barangay_personnel'].includes(user.role);
   const canSelectBarangay = ['cao_admin', 'cao_staff'].includes(user.role);
+  // Read like a chat: oldest at the top, newest at the bottom beside the message box.
+  const chronological = [...messages].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) || Number(a.id) - Number(b.id));
+  useEffect(() => {
+    const list = messageListRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages, loading]);
 
   const loadData = useCallback(async () => {
     setError('');
@@ -218,7 +225,7 @@ export default function OperationsPage() {
           </section>
           <section className="dashboard-panel operations-panel">
             <div className="panel-title-row"><div><span className="panel-kicker">GENERAL CHANNEL</span><h2><MessageCircle size={16} /> Messages</h2></div><span className="activity-count">{messages.length}</span></div>
-            <ul className="operations-list messages-list">{loading ? <li>Loading messages…</li> : messages.length === 0 ? <li>No messages in this channel.</li> : messages.map((item) => <li key={item.id}>
+            <ul className="operations-list messages-list" ref={messageListRef}>{loading ? <li>Loading messages…</li> : messages.length === 0 ? <li>No messages in this channel.</li> : chronological.map((item) => <li key={item.id}>
               <div><strong>{item.sender_name || 'User'} <small>{item.sender_role}</small></strong><p>{item.body}</p><small>{item.barangay_name || 'City-wide'} · {new Date(item.created_at.replace(' ', 'T')).toLocaleString()}</small></div>
             </li>)}</ul>
             <form className="message-compose" onSubmit={sendMessage}><input maxLength="10000" onChange={(event) => setMessageBody(event.target.value)} placeholder="Write a message for your authorized channel…" required value={messageBody} /><button aria-label="Send message" disabled={saving || !messageBody.trim()} type="submit"><Send size={16} /></button></form>

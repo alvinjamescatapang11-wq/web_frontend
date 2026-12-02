@@ -657,3 +657,7 @@ a.records-primary.secondary { text-decoration: none; }
 .cal-dialog-backdrop { z-index: 2000; }
 .cal-menu-backdrop { z-index: 1990; }
 .cal-menu, .cal-sync-panel { z-index: 1995; }
+
+/* Messages fill their panel and scroll inside it */
+.operations-list.messages-list { flex: 1 1 0; min-height: 320px; max-height: none; overflow-y: auto; align-content: start; }
+@media (max-width: 820px) { .operations-list.messages-list { flex: none; max-height: 60vh; } }
