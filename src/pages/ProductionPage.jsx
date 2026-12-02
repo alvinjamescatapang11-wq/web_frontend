@@ -117,10 +117,9 @@ export default function ProductionPage() {
     <main className="records-page">
       <header className="records-topbar"><Brand /><Link to={user.role === 'farmer' ? '/farmer/dashboard' : '/dashboard'} className="records-back"><ArrowLeft size={16} /> Dashboard</Link></header>
       <section className="records-content">
-        <div className="records-heading"><div><span className="panel-kicker">AGRICULTURAL OUTPUT</span><h1>Production &amp; harvest</h1><p>Record production summaries and individual harvest events.</p></div>
+        <div className="records-heading"><div><span className="panel-kicker">AGRICULTURAL OUTPUT</span><h1>Production &amp; harvest</h1><p>Season production totals are kept automatically from harvest records. Record harvests from a farm on the Farm map.</p></div>
           {canManage && <div className="livestock-heading-actions">
-            <button className="records-primary" onClick={() => setShowProduction((open) => !open)} type="button">{showProduction ? <X size={15} /> : <Plus size={15} />} Production</button>
-            <button className="records-primary secondary" onClick={() => setShowHarvest((open) => !open)} type="button">{showHarvest ? <X size={15} /> : <Plus size={15} />} Harvest</button>
+            <Link className="records-primary" to="/map">Open the Farm map</Link>
           </div>}</div>
         {error && <div className="records-error" role="alert">{error}<button onClick={loadData} type="button">Retry</button></div>}
         {showProduction && <form className="records-form" onSubmit={submitProduction}>

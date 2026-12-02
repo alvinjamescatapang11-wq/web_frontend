@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, MapPin, MousePointerClick, PenLine, RefreshCw, Undo2, Wheat, Sprout, X } from 'lucide-react';
+import { ArrowLeft, BoxSelect, Check, CopyPlus, MapPin, MapPinPlus, MousePointerClick, PenLine, RefreshCw, Undo2, Wheat, Sprout, X } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet/dist/leaflet.css';
@@ -11,7 +11,7 @@ import { api, getApiErrorMessage } from '../api/client.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import Brand from '../components/Brand.jsx';
 import { DEMO_FARM_POINTS, DEMO_MAP_BOUNDS, DEMO_MAP_ZONES, DEMO_PLOT_BOUNDS } from './demoMapData.js';
-import { FarmPanel, QuickActionDialog, outlineHectares, useReferences } from './mapFieldTools.jsx';
+import { CopySeasonDialog, FarmPanel, QuickActionDialog, outlineHectares, useReferences } from './mapFieldTools.jsx';
 
 const width = 720;
 const height = 390;
@@ -84,7 +84,9 @@ export default function MapPage() {
   const [boundaryError, setBoundaryError] = useState('');
   const [mapReady, setMapReady] = useState(false);
   const [osmConsent, setOsmConsent] = useState(false);
-  const [mode, setMode] = useState('browse'); // browse | select | draw | pin
+  const [mode, setMode] = useState('browse'); // browse | select | draw | pin | addfarm
+  const [boxing, setBoxing] = useState(false);
+  const [copySeason, setCopySeason] = useState(false);
   const [openFarmId, setOpenFarmId] = useState(null);
   const [panelRefresh, setPanelRefresh] = useState(0);
   const [selection, setSelection] = useState(() => new Set());
@@ -96,7 +98,7 @@ export default function MapPage() {
   const [barangayFilter, setBarangayFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const refs = useReferences(true);
-  modeRef.current = { mode, openFarm: setOpenFarmId };
+  modeRef.current = { mode, openFarm: setOpenFarmId, addFarmAt: (point) => setAction({ type: 'newfarm', location: point }) };
 
   const loadFarms = useCallback(async () => {
     setError('');
@@ -119,6 +121,11 @@ export default function MapPage() {
   const outsideAreaCount = farms.filter((farm) => farm.latitude !== null && farm.latitude !== '' && !isWithinCalapanMapArea(farm)).length;
   const barangayNames = useMemo(() => [...new Set(farms.map((farm) => farm.barangay_name))].sort(), [farms]);
   const farmsById = useMemo(() => new Map(farms.map((farm) => [String(farm.id), farm])), [farms]);
+  const barangayOptions = useMemo(() => {
+    const seen = new Map();
+    farms.forEach((farm) => seen.set(String(farm.barangay_id), { id: farm.barangay_id, name: farm.barangay_name }));
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [farms]);
 
   // 1. Create the map once, after the user opts in to OpenStreetMap tiles.
   useEffect(() => {
@@ -141,6 +148,7 @@ export default function MapPage() {
       const point = [Number(event.latlng.lat.toFixed(7)), Number(event.latlng.lng.toFixed(7))];
       if (current === 'draw') setDraftPoints((list) => [...list, point]);
       if (current === 'pin') setPinLocation(point);
+      if (current === 'addfarm') modeRef.current.addFarmAt(point);
     });
 
     const boundaryUrl = import.meta.env.VITE_BARANGAY_BOUNDARIES_URL;
@@ -230,11 +238,49 @@ export default function MapPage() {
   }, [mode, draftPoints, pinLocation]);
 
   useEffect(() => {
-    if (mapContainer.current) mapContainer.current.style.cursor = mode === 'draw' || mode === 'pin' ? 'crosshair' : '';
-  }, [mode]);
+    if (mapContainer.current) mapContainer.current.style.cursor = mode === 'draw' || mode === 'pin' || mode === 'addfarm' || boxing ? 'crosshair' : '';
+  }, [mode, boxing]);
+
+  // 5. Box selection: drag a rectangle; every farm inside it is added to the selection.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !boxing) return undefined;
+    const container = map.getContainer();
+    let start = null;
+    let rectangle = null;
+    map.dragging.disable();
+    const down = (event) => { if (event.button !== 0) return; start = map.mouseEventToLatLng(event); event.preventDefault(); };
+    const move = (event) => {
+      if (!start) return;
+      const bounds = L.latLngBounds(start, map.mouseEventToLatLng(event));
+      if (rectangle) rectangle.setBounds(bounds);
+      else rectangle = L.rectangle(bounds, { color: '#111827', weight: 1, dashArray: '4 4', fillOpacity: 0.08, interactive: false }).addTo(map);
+    };
+    const up = (event) => {
+      if (!start) return;
+      const bounds = L.latLngBounds(start, map.mouseEventToLatLng(event));
+      start = null;
+      if (rectangle) { rectangle.remove(); rectangle = null; }
+      const inside = points.filter((farm) => bounds.contains([Number(farm.latitude), Number(farm.longitude)])).map((farm) => String(farm.id));
+      setSelection((current) => new Set([...current, ...inside]));
+      if (inside.length) toast.success(`${inside.length} farm${inside.length === 1 ? '' : 's'} added to the selection.`);
+      setBoxing(false);
+    };
+    container.addEventListener('mousedown', down);
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+    return () => {
+      container.removeEventListener('mousedown', down);
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      if (rectangle) rectangle.remove();
+      map.dragging.enable();
+    };
+  }, [boxing, points]);
 
   function changeMode(next) {
     setMode(next);
+    setBoxing(false);
     setDraftPoints([]);
     setPinLocation(null);
     if (next !== 'select') setSelection(new Set());
@@ -313,7 +359,7 @@ export default function MapPage() {
   }
 
   async function afterSave() {
-    const wasBatch = action?.type?.startsWith('batch');
+    const wasBatch = action?.type?.startsWith('batch') || action?.type === 'newfarm';
     setAction(null);
     setPanelRefresh((value) => value + 1);
     if (wasBatch) changeMode('browse');
@@ -341,9 +387,13 @@ export default function MapPage() {
           <div className="map-modes">
             <button aria-pressed={mode === 'browse'} onClick={() => changeMode('browse')} type="button"><MousePointerClick size={14} /> Browse</button>
             <button aria-pressed={mode === 'select'} onClick={() => changeMode('select')} type="button"><Check size={14} /> Select farms</button>
+            <button aria-pressed={mode === 'addfarm'} onClick={() => changeMode('addfarm')} type="button"><MapPinPlus size={14} /> Add farm</button>
           </div>
+          <button className="map-copy-season" onClick={() => setCopySeason(true)} type="button"><CopyPlus size={14} /> Copy last season</button>
+          {mode === 'addfarm' && <div className="map-select-tools"><span><MapPinPlus size={14} /> Click the map where the new farm is.</span></div>}
           {mode === 'select' && <div className="map-select-tools">
             <select aria-label="Select all farms in a barangay" onChange={(event) => selectBarangay(event.target.value)} value={barangayFilter}><option value="">Select a whole barangay…</option>{barangayNames.map((name) => <option key={name}>{name}</option>)}</select>
+            <button aria-pressed={boxing} className={boxing ? 'active' : ''} onClick={() => setBoxing((value) => !value)} type="button"><BoxSelect size={14} /> {boxing ? 'Drag on the map…' : 'Draw a box'}</button>
             <button onClick={selectInView} type="button">Add farms in view</button>
             <button disabled={!selection.size} onClick={() => setSelection(new Set())} type="button">Clear</button>
             <span className="map-selected-count">{selection.size} selected</span>
@@ -387,7 +437,7 @@ export default function MapPage() {
                 </svg>}
             {!loading && <div className="map-legend"><MapPin size={14} /> {points.length} farm{points.length === 1 ? '' : 's'} on the map{outsideAreaCount ? ` · ${outsideAreaCount} outside the Calapan map area not shown` : ''}{!showInteractive && !isDemo ? ' · turn on the interactive map above to log field work' : ''}</div>}
           </section>
-          {openFarmId && mode === 'browse' && <FarmPanel canManage={canManage} farmId={openFarmId} onAction={(type, summary) => setAction({ type, summary })} onClose={() => setOpenFarmId(null)} onDraw={startDraw} onMovePin={startMovePin} refreshKey={panelRefresh} />}
+          {openFarmId && mode === 'browse' && <FarmPanel canManage={canManage} farmId={openFarmId} onAction={(type, summary) => setAction({ type, summary })} onChanged={(farmArchived) => { if (farmArchived) setOpenFarmId(null); setPanelRefresh((value) => value + 1); loadFarms(); }} onClose={() => setOpenFarmId(null)} onDraw={startDraw} onMovePin={startMovePin} refreshKey={panelRefresh} />}
         </div>
 
         {!isDemo && <div className="map-category-legend" aria-label="Map marker categories">
@@ -409,6 +459,7 @@ export default function MapPage() {
         </table></div>
       </section>
       {action && <QuickActionDialog action={action} onClose={() => setAction(null)} onSaved={afterSave} refs={refs} />}
+      {copySeason && <CopySeasonDialog barangays={barangayOptions} canChooseBarangay={['cao_admin', 'cao_staff'].includes(user.role)} onClose={() => setCopySeason(false)} onSaved={() => { setCopySeason(false); setPanelRefresh((value) => value + 1); loadFarms(); }} />}
     </main>
   );
 }

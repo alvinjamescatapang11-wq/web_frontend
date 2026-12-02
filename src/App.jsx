@@ -441,18 +441,13 @@ function DashboardPage() {
         <span className="nav-section-label">WORKSPACE</span>
         <nav className="dashboard-nav" aria-label="Workspace navigation">
           <a className="dashboard-nav-link selected" href="/dashboard" onClick={() => setMenuOpen(false)}><Activity size={18} /><span>Dashboard</span><span className="nav-current" /></a>
+          <a className="dashboard-nav-link" href="/map" onClick={() => setMenuOpen(false)}><MapPin size={18} /><span>Farm map &amp; field work</span></a>
           <a className="dashboard-nav-link" href="/farmers" onClick={() => setMenuOpen(false)}><Users size={18} /><span>Farmer records</span></a>
-          <a className="dashboard-nav-link" href="/farms" onClick={() => setMenuOpen(false)}><House size={18} /><span>Farm records</span></a>
           <a className="dashboard-nav-link" href="/rice" onClick={() => setMenuOpen(false)}><Wheat size={18} /><span>Rice monitoring</span></a>
-          <a className="dashboard-nav-link" href="/crops" onClick={() => setMenuOpen(false)}><Sprout size={18} /><span>Crop plantings</span></a>
-          <a className="dashboard-nav-link" href="/livestock" onClick={() => setMenuOpen(false)}><PawPrint size={18} /><span>Livestock &amp; health</span></a>
-          <a className="dashboard-nav-link" href="/production" onClick={() => setMenuOpen(false)}><Wheat size={18} /><span>Production &amp; harvest</span></a>
           <a className="dashboard-nav-link" href="/reports" onClick={() => setMenuOpen(false)}><ClipboardList size={18} /><span>Reports &amp; exports</span></a>
           <a className="dashboard-nav-link" href="/analytics" onClick={() => setMenuOpen(false)}><BarChart3 size={18} /><span>Harvest analytics</span></a>
           <a className="dashboard-nav-link" href="/communications" onClick={() => setMenuOpen(false)}><MessageCircle size={18} /><span>Communications</span></a>
           <a className="dashboard-nav-link" href="/calendar" onClick={() => setMenuOpen(false)}><CalendarDays size={18} /><span>Calendar</span></a>
-          <a className="dashboard-nav-link" href="/map" onClick={() => setMenuOpen(false)}><MapPin size={18} /><span>Farm coordinate map</span></a>
-          <a className="dashboard-nav-link" href="/presentation-demo" onClick={() => setMenuOpen(false)}><ClipboardList size={18} /><span>Presentation demo</span></a>
           <a className="dashboard-nav-link" href="/settings" onClick={() => setMenuOpen(false)}><Settings size={18} /><span>Profile &amp; security</span></a>
           {user.role !== 'farmer' && <a className="dashboard-nav-link" href="/imports" onClick={() => setMenuOpen(false)}><ArrowDownRight size={18} /><span>Data import &amp; export</span></a>}
           {user.role === 'cao_admin' && <a className="dashboard-nav-link" href="/admin/accounts" onClick={() => setMenuOpen(false)}><ShieldCheck size={18} /><span>Account management</span></a>}
@@ -609,17 +604,12 @@ function FarmerDashboardPage() {
         <span className="nav-section-label">MY RECORDS</span>
         <nav className="dashboard-nav" aria-label="Farmer navigation">
           <a className="dashboard-nav-link selected" href="/farmer/dashboard" onClick={() => setMenuOpen(false)}><Activity size={18} /><span>My dashboard</span><span className="nav-current" /></a>
-          <a className="dashboard-nav-link" href="/farms" onClick={() => setMenuOpen(false)}><House size={18} /><span>My farms</span></a>
+          <a className="dashboard-nav-link" href="/map" onClick={() => setMenuOpen(false)}><MapPin size={18} /><span>My farm map</span></a>
           <a className="dashboard-nav-link" href="/rice" onClick={() => setMenuOpen(false)}><Wheat size={18} /><span>Rice monitoring</span></a>
-          <a className="dashboard-nav-link" href="/crops" onClick={() => setMenuOpen(false)}><Sprout size={18} /><span>Crop plantings</span></a>
-          <a className="dashboard-nav-link" href="/livestock" onClick={() => setMenuOpen(false)}><PawPrint size={18} /><span>Livestock</span></a>
-          <a className="dashboard-nav-link" href="/production" onClick={() => setMenuOpen(false)}><ClipboardList size={18} /><span>Production &amp; harvest</span></a>
           <a className="dashboard-nav-link" href="/reports" onClick={() => setMenuOpen(false)}><BarChart3 size={18} /><span>Harvest reports</span></a>
           <a className="dashboard-nav-link" href="/analytics" onClick={() => setMenuOpen(false)}><BarChart3 size={18} /><span>Harvest trends</span></a>
           <a className="dashboard-nav-link" href="/communications" onClick={() => setMenuOpen(false)}><MessageCircle size={18} /><span>Communications</span></a>
           <a className="dashboard-nav-link" href="/calendar" onClick={() => setMenuOpen(false)}><CalendarDays size={18} /><span>My calendar</span></a>
-          <a className="dashboard-nav-link" href="/map" onClick={() => setMenuOpen(false)}><MapPin size={18} /><span>Farm coordinate map</span></a>
-          <a className="dashboard-nav-link" href="/presentation-demo" onClick={() => setMenuOpen(false)}><ClipboardList size={18} /><span>Presentation demo</span></a>
           <a className="dashboard-nav-link" href="/settings" onClick={() => setMenuOpen(false)}><Settings size={18} /><span>Profile &amp; security</span></a>
         </nav>
         <div className="sidebar-bottom">

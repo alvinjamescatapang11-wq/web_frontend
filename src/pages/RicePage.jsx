@@ -188,14 +188,16 @@ export default function RicePage() {
 
         <div className="records-toolbar"><strong>Plantings</strong><span>{plantings.length} records</span></div>
         <div className="records-table-wrap"><table className="records-table">
-          <thead><tr><th>Planting date</th><th>Farmer &amp; variety</th><th>Farm / barangay</th><th>Area</th><th>Expected maturity</th><th>Status</th></tr></thead>
-          <tbody>{loading ? <tr><td className="records-empty" colSpan="6">Loading rice plantings…</td></tr>
-            : plantings.length === 0 ? <tr><td className="records-empty" colSpan="6"><Sprout size={20} />No rice planting records yet.</td></tr>
+          <thead><tr><th>Planting date</th><th>Farmer &amp; variety</th><th>Farm / barangay</th><th>Area</th><th>Expected maturity</th><th title="Estimated from the planting date and the variety's growth days">Estimated stage</th><th>Status</th></tr></thead>
+          <tbody>{loading ? <tr><td className="records-empty" colSpan="7">Loading rice plantings…</td></tr>
+            : plantings.length === 0 ? <tr><td className="records-empty" colSpan="7"><Sprout size={20} />No rice planting records yet.</td></tr>
               : plantings.map((item) => <tr key={item.id}>
                 <td>{item.planting_date}</td><td><strong>{item.farmer_name}</strong><small>{item.variety_name}</small></td>
                 <td>{item.farm_name || `Farm ${item.farm_id}`}<small>{item.barangay_name}</small></td>
                 <td>{item.area_hectares ? `${Number(item.area_hectares).toLocaleString()} ha` : '—'}</td>
-                <td>{item.expected_maturity_date || '—'}</td><td><span className="record-status active">{item.status}</span></td>
+                <td>{item.expected_maturity_date || '—'}</td>
+                <td>{item.estimated_stage ? <div className="map-stage"><strong>{item.estimated_stage.name}</strong><div className="map-stage-bar"><span style={{ width: `${item.estimated_stage.progress}%` }} /></div><small>{item.estimated_stage.daysToMaturity > 0 ? `${item.estimated_stage.daysToMaturity} days to maturity` : item.estimated_stage.name === 'Harvested' ? 'Harvest recorded' : 'Due for harvest'}</small></div> : '—'}</td>
+                <td><span className={`record-status ${item.status === 'harvested' ? 'inactive' : 'active'}`}>{item.status}</span></td>
               </tr>)}
           </tbody>
         </table></div>

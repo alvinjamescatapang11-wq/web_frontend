@@ -642,3 +642,11 @@ a.records-primary { text-decoration: none; }
 .master-tag.update { background: #fdf3d7; color: #7a5600; }
 .records-table tr.master-error td { color: #8a2c0d; background: #fdf1ec; }
 a.records-primary.secondary { text-decoration: none; }
+
+/* Map: archive buttons, copy season, active box tool */
+.map-archive { margin-left: 6px; padding: 2px 4px; color: #8a2c0d; border: 0; border-radius: 4px; background: transparent; vertical-align: middle; cursor: pointer; }
+.map-archive:hover { background: #fdf1ec; }
+.map-archive-farm { justify-self: start; color: #8a2c0d; background: #fdf1ec; }
+.map-copy-season { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; color: #294229; border: 1px solid #dfe7d7; border-radius: 8px; background: #fff; font-size: 11px; font-weight: 650; }
+.map-copy-season:hover { background: #f1f6e9; }
+.map-select-tools button.active { color: #fff; border-color: #111827; background: #111827; }
