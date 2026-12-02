@@ -577,3 +577,7 @@ a.records-primary { text-decoration: none; }
 .cal-dialog-head p { margin: 2px 0 0; }
 .cal-dialog-actions { display: flex; gap: 8px; margin-top: 14px; }
 .cal-dialog input[readonly] { color: #5f6a59; background: #f6f7f4; }
+.cal-count { display: inline-grid; margin-left: 6px; vertical-align: middle; }
+.cal-toggle { min-height: 30px; padding: 0 10px; font-size: 10.5px; }
+.cal-collapsed-note { margin: 10px 0 0; line-height: 1.5; }
+.cal-upcoming { max-height: 520px; overflow-y: auto; padding-right: 2px; }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Copy, ExternalLink, Link2, Plus, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, ExternalLink, Link2, Plus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { api, getApiErrorMessage } from '../api/client.js';
@@ -78,19 +78,22 @@ export default function CalendarPage() {
   const [visible, setVisible] = useState(() => new Set(CATEGORIES.map((item) => item.key)));
   const [menu, setMenu] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [showUpcoming, setShowUpcoming] = useState(false);
   const [feedUrl, setFeedUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingFeed, setSavingFeed] = useState(false);
   const [error, setError] = useState('');
 
-  const loadData = useCallback(async () => {
+  // A silent reload refreshes the data in the background without clearing
+  // or covering what is already on screen.
+  const loadData = useCallback(async (silent = false) => {
     setError('');
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const response = await api.get('/api/calendar');
       setEvents(response.data.data);
-      if (canManage) {
+      if (canManage && !silent) {
         const barangayResponse = await api.get('/api/barangays');
         setBarangays(barangayResponse.data.data);
       }
@@ -177,14 +180,32 @@ export default function CalendarPage() {
     if (endsAt && endsAt < startsAt) { toast.error('The event must end after it starts.'); return; }
     setSaving(true);
     try {
-      await api.post('/api/calendar', {
+      // Barangay personnel always post to their own barangay (the server enforces it).
+      const barangayId = canSelectBarangay ? (draft.barangayId ? Number(draft.barangayId) : null) : (user.barangayId ?? null);
+      const response = await api.post('/api/calendar', {
         title: draft.title, description: draft.description, eventType: draft.eventType,
-        startsAt, endsAt, barangayId: draft.barangayId ? Number(draft.barangayId) : null,
+        startsAt, endsAt, barangayId: canSelectBarangay ? barangayId : null,
       });
-      toast.success('Calendar event created.');
+      // Show the new event at once, on its own month and day, then refresh
+      // quietly from the server so the list stays authoritative.
+      const saved = {
+        id: response.data.data.id,
+        barangay_id: barangayId,
+        title: draft.title,
+        description: draft.description,
+        event_type: draft.eventType,
+        starts_at: `${draft.date} ${draft.time}:00`,
+        ends_at: endsAt ? `${endsAt.replace('T', ' ')}:00` : null,
+        barangay_name: barangays.find((item) => Number(item.id) === Number(barangayId))?.name || (barangayId ? null : 'All barangays'),
+      };
+      setEvents((current) => [...current, saved]);
+      setVisible((current) => new Set([...current, 'event']));
+      const day = fromKey(draft.date);
+      setMonth(new Date(day.getFullYear(), day.getMonth(), 1));
       setSelectedDay(draft.date);
       setDraft(null);
-      await loadData();
+      toast.success('Calendar event created.');
+      loadData(true);
     } catch (requestError) {
       toast.error(getApiErrorMessage(requestError));
     } finally {
@@ -249,10 +270,9 @@ export default function CalendarPage() {
       <section className="records-content">
         <div className="records-heading">
           <div><span className="panel-kicker">SCHEDULE</span><h1>Calendar</h1><p>Office events and dates from the farm records. {SCOPE_TEXT[user.role] || ''}</p></div>
-          {canManage && <button className="records-primary" onClick={() => openDraft(selectedDay)} type="button"><Plus size={15} /> Add event</button>}
         </div>
-        {error && <div className="records-error" role="alert">{error}<button onClick={loadData} type="button">Retry</button></div>}
-        <p className="records-form-hint cal-tip">Tip: right-click a date{canManage ? ' to add an event on it or view its schedule' : ' to view its schedule'}.</p>
+        {error && <div className="records-error" role="alert">{error}<button onClick={() => loadData()} type="button">Retry</button></div>}
+        <p className="records-form-hint cal-tip">{canManage ? 'To add an event, right-click a date on the calendar and choose Add event on this date.' : 'Right-click a date to view its schedule.'}</p>
 
         {menu && <>
           <div className="cal-menu-backdrop" onClick={() => setMenu(null)} onContextMenu={(event) => { event.preventDefault(); setMenu(null); }} />
@@ -329,8 +349,13 @@ export default function CalendarPage() {
               <ul className="cal-list">{selectedEvents.length === 0 ? <li className="cal-empty">Nothing scheduled.</li> : selectedEvents.map((item) => eventCard(item))}</ul>
             </section>
             <section className="dashboard-panel">
-              <div className="panel-title-row"><div><span className="panel-kicker">NEXT 30 DAYS</span><h2>Upcoming</h2></div><span className="activity-count">{upcoming.length}</span></div>
-              <ul className="cal-list">{upcoming.length === 0 ? <li className="cal-empty">No upcoming items.</li> : upcoming.map((item) => eventCard(item, true))}</ul>
+              <div className="panel-title-row">
+                <div><span className="panel-kicker">NEXT 30 DAYS</span><h2>Upcoming <span className="activity-count cal-count">{upcoming.length}</span></h2></div>
+                <button aria-controls="cal-upcoming" aria-expanded={showUpcoming} className="records-primary secondary cal-toggle" disabled={upcoming.length === 0} onClick={() => setShowUpcoming((open) => !open)} type="button">{showUpcoming ? <><ChevronUp size={14} /> Hide</> : <><ChevronDown size={14} /> View</>}</button>
+              </div>
+              {upcoming.length === 0 ? <p className="cal-empty cal-collapsed-note">No upcoming items.</p>
+                : showUpcoming ? <ul className="cal-list cal-upcoming" id="cal-upcoming">{upcoming.map((item) => eventCard(item, true))}</ul>
+                  : <p className="cal-empty cal-collapsed-note">{upcoming.length} item{upcoming.length === 1 ? '' : 's'} in the next 30 days. Next: {upcoming[0].title}, {fromKey(String(upcoming[0].starts_at).slice(0, 10)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.</p>}
             </section>
           </aside>
         </div>
