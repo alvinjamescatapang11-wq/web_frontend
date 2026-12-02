@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, MapPin, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Check, MapPin, MousePointerClick, PenLine, RefreshCw, Undo2, Wheat, Sprout, X } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import { Link } from 'react-router-dom';
+import { toast } from 'react-hot-toast';
 import { api, getApiErrorMessage } from '../api/client.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import Brand from '../components/Brand.jsx';
 import { DEMO_FARM_POINTS, DEMO_MAP_BOUNDS, DEMO_MAP_ZONES, DEMO_PLOT_BOUNDS } from './demoMapData.js';
+import { FarmPanel, QuickActionDialog, outlineHectares, useReferences } from './mapFieldTools.jsx';
 
 const width = 720;
 const height = 390;
@@ -32,7 +34,8 @@ function projectDemoCoordinate(latitude, longitude) {
 function isWithinCalapanMapArea(farm) {
   const latitude = Number(farm.latitude);
   const longitude = Number(farm.longitude);
-  return Number.isFinite(latitude) && Number.isFinite(longitude)
+  return farm.latitude !== null && farm.latitude !== '' && farm.longitude !== null && farm.longitude !== ''
+    && Number.isFinite(latitude) && Number.isFinite(longitude)
     && latitude >= DEMO_MAP_BOUNDS.south && latitude <= DEMO_MAP_BOUNDS.north
     && longitude >= DEMO_MAP_BOUNDS.west && longitude <= DEMO_MAP_BOUNDS.east;
 }
@@ -51,34 +54,57 @@ function farmMarkerColor(farm) {
   return '#45683b';
 }
 
+// Saved outline (GeoJSON Polygon, [lng, lat]) to Leaflet [lat, lng] points.
+function outlineLatLngs(farm) {
+  if (!farm.boundary_geojson) return null;
+  try {
+    const shape = typeof farm.boundary_geojson === 'string' ? JSON.parse(farm.boundary_geojson) : farm.boundary_geojson;
+    const ring = shape?.coordinates?.[0];
+    return Array.isArray(ring) && ring.length >= 4 ? ring.slice(0, -1).map(([lng, lat]) => [lat, lng]) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function MapPage() {
   const { user } = useAuth();
+  const canManage = ['cao_admin', 'cao_staff', 'barangay_personnel'].includes(user.role);
   const mapContainer = useRef(null);
-  const selectedFarmRef = useRef('');
-  const previewMarker = useRef(null);
+  const mapRef = useRef(null);
+  const layersRef = useRef(null);
+  const markersRef = useRef(new Map());
+  const draftLayerRef = useRef(null);
+  const pinPreviewRef = useRef(null);
+  const fittedRef = useRef(false);
+  const modeRef = useRef({ mode: 'browse' });
+
   const [farms, setFarms] = useState([]);
-  const [selectedFarmId, setSelectedFarmId] = useState('');
-  const [pickedLocation, setPickedLocation] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [savingLocation, setSavingLocation] = useState(false);
   const [error, setError] = useState('');
-  const [mapError, setMapError] = useState('');
   const [boundaryError, setBoundaryError] = useState('');
   const [mapReady, setMapReady] = useState(false);
   const [osmConsent, setOsmConsent] = useState(false);
-  const canEditLocations = ['cao_admin', 'cao_staff', 'barangay_personnel'].includes(user.role);
-  selectedFarmRef.current = selectedFarmId;
+  const [mode, setMode] = useState('browse'); // browse | select | draw | pin
+  const [openFarmId, setOpenFarmId] = useState(null);
+  const [panelRefresh, setPanelRefresh] = useState(0);
+  const [selection, setSelection] = useState(() => new Set());
+  const [draftPoints, setDraftPoints] = useState([]);
+  const [drawFarm, setDrawFarm] = useState(null);
+  const [pinFarm, setPinFarm] = useState(null);
+  const [pinLocation, setPinLocation] = useState(null);
+  const [action, setAction] = useState(null);
+  const [barangayFilter, setBarangayFilter] = useState('');
+  const [busy, setBusy] = useState(false);
+  const refs = useReferences(true);
+  modeRef.current = { mode, openFarm: setOpenFarmId };
 
   const loadFarms = useCallback(async () => {
-    setLoading(true);
     setError('');
     try {
       // The Render free instance can take over 50 seconds to wake after inactivity.
       const response = await api.get('/api/farms', { timeout: 60000 });
       const farmRecords = response?.data?.data;
-      if (!Array.isArray(farmRecords)) {
-        throw new Error('Farm locations could not be loaded because the service returned an invalid response.');
-      }
+      if (!Array.isArray(farmRecords)) throw new Error('Farm locations could not be loaded because the service returned an invalid response.');
       setFarms(farmRecords);
     } catch (requestError) {
       setError(getApiErrorMessage(requestError));
@@ -86,254 +112,303 @@ export default function MapPage() {
       setLoading(false);
     }
   }, []);
-
   useEffect(() => { loadFarms(); }, [loadFarms]);
 
-  const points = useMemo(() => {
-    return farms.filter(isWithinCalapanMapArea).map((farm) => ({
-      ...farm,
-      ...projectCoordinate(Number(farm.latitude), Number(farm.longitude)),
-    }));
-  }, [farms]);
-  const editableFarms = useMemo(
-    () => farms.filter((farm) =>
-      (farm.latitude === null || farm.latitude === '' || farm.longitude === null || farm.longitude === '')
-        || isWithinCalapanMapArea(farm)),
-    [farms],
-  );
-  const isDemo = farms.length === 0;
-  const outsideAreaCount = farms.filter((farm) => farm.latitude !== null && farm.latitude !== '' && farm.longitude !== null && farm.longitude !== '' && !isWithinCalapanMapArea(farm)).length;
-  const mapPoints = useMemo(() => isDemo
-    ? DEMO_FARM_POINTS.map((farm) => ({ ...farm, ...projectDemoCoordinate(farm.latitude, farm.longitude), isDemo: true }))
-    : points, [isDemo, points]);
+  const points = useMemo(() => farms.filter(isWithinCalapanMapArea).map((farm) => ({ ...farm, ...projectCoordinate(Number(farm.latitude), Number(farm.longitude)) })), [farms]);
+  const isDemo = !loading && farms.length === 0;
+  const outsideAreaCount = farms.filter((farm) => farm.latitude !== null && farm.latitude !== '' && !isWithinCalapanMapArea(farm)).length;
+  const barangayNames = useMemo(() => [...new Set(farms.map((farm) => farm.barangay_name))].sort(), [farms]);
+  const farmsById = useMemo(() => new Map(farms.map((farm) => [String(farm.id), farm])), [farms]);
 
+  // 1. Create the map once, after the user opts in to OpenStreetMap tiles.
   useEffect(() => {
-    if (!osmConsent || mapPoints.length === 0 || !mapContainer.current) return undefined;
-    setMapError('');
-    setMapReady(false);
+    if (!osmConsent || isDemo || !mapContainer.current || mapRef.current) return undefined;
     const map = L.map(mapContainer.current, {
-      center: [13.41, 121.17],
-      zoom: 12,
-      minZoom: 10,
-      maxZoom: 18,
-      maxBounds: [
-        [DEMO_MAP_BOUNDS.south, DEMO_MAP_BOUNDS.west],
-        [DEMO_MAP_BOUNDS.north, DEMO_MAP_BOUNDS.east],
-      ],
-      maxBoundsViscosity: 0.9,
-      zoomControl: false,
-      scrollWheelZoom: false,
+      center: [13.37, 121.16], zoom: 13, minZoom: 10, maxZoom: 19,
+      maxBounds: [[DEMO_MAP_BOUNDS.south, DEMO_MAP_BOUNDS.west], [DEMO_MAP_BOUNDS.north, DEMO_MAP_BOUNDS.east]],
+      maxBoundsViscosity: 0.9, zoomControl: false, scrollWheelZoom: true, doubleClickZoom: false,
     });
     L.control.zoom({ position: 'topright' }).addTo(map);
-    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, crossOrigin: true,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-      crossOrigin: true,
-    });
-    tiles.addTo(map);
-    const markerGroup = L.markerClusterGroup({ maxClusterRadius: 48 });
-    if (isDemo) {
-      DEMO_MAP_ZONES.forEach((zone) => L.polygon(zone.coordinates, {
-        color: '#638451',
-        weight: 2,
-        dashArray: '5 5',
-        fillColor: '#91ad75',
-        fillOpacity: 0.18,
-      }).addTo(map).bindTooltip(zone.name));
-    }
+    }).addTo(map);
+    layersRef.current = { outlines: L.layerGroup().addTo(map), markers: L.markerClusterGroup({ maxClusterRadius: 40, disableClusteringAtZoom: 16 }).addTo(map) };
+    draftLayerRef.current = L.layerGroup().addTo(map);
 
-    const markers = mapPoints.map((farm) => {
-      const marker = L.circleMarker([Number(farm.latitude), Number(farm.longitude)], {
-        radius: 8,
-        color: '#ffffff',
-        weight: 2,
-        fillColor: farmMarkerColor(farm),
-        fillOpacity: 1,
-      });
-      const popup = document.createElement('div');
-      const title = document.createElement('strong');
-      title.textContent = farm.farm_name || `Farm ${farm.id}`;
-      const detail = document.createElement('p');
-      detail.textContent = farm.isDemo ? 'Illustrative presentation point' : (farm.farmer_name || '');
-      const barangay = document.createElement('p');
-      barangay.textContent = farm.barangay_name || '';
-      popup.append(title, detail, barangay);
-      marker.bindPopup(popup);
-      marker.bindTooltip(farm.farm_name || `Farm ${farm.id}`);
-      markerGroup.addLayer(marker);
-      return marker;
+    map.on('click', (event) => {
+      const current = modeRef.current.mode;
+      const point = [Number(event.latlng.lat.toFixed(7)), Number(event.latlng.lng.toFixed(7))];
+      if (current === 'draw') setDraftPoints((list) => [...list, point]);
+      if (current === 'pin') setPinLocation(point);
     });
-    markerGroup.addTo(map);
-
-    const chooseLocation = (event) => {
-      if (!canEditLocations || isDemo || !selectedFarmRef.current) return;
-      const location = {
-        latitude: Number(event.latlng.lat.toFixed(7)),
-        longitude: Number(event.latlng.lng.toFixed(7)),
-      };
-      setPickedLocation(location);
-      if (previewMarker.current) previewMarker.current.remove();
-      previewMarker.current = L.marker(event.latlng, {
-        draggable: true,
-        icon: L.divIcon({
-          className: 'map-location-preview',
-          html: '<span></span>',
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-        }),
-      }).addTo(map);
-      previewMarker.current.on('dragend', (dragEvent) => {
-        const point = dragEvent.target.getLatLng();
-        setPickedLocation({
-          latitude: Number(point.lat.toFixed(7)),
-          longitude: Number(point.lng.toFixed(7)),
-        });
-      });
-    };
-    map.on('click', chooseLocation);
 
     const boundaryUrl = import.meta.env.VITE_BARANGAY_BOUNDARIES_URL;
-    let active = true;
     if (boundaryUrl) {
       fetch(boundaryUrl, { headers: { Accept: 'application/geo+json, application/json' } })
-        .then((response) => {
-          if (!response.ok) throw new Error('Boundary data request failed.');
-          return response.json();
-        })
+        .then((response) => { if (!response.ok) throw new Error('Boundary data request failed.'); return response.json(); })
         .then((geoJson) => {
-          if (!active) return;
           L.geoJSON(geoJson, {
-            style: { color: '#285e7a', weight: 2, fillColor: '#5ba6b8', fillOpacity: 0.08 },
-            onEachFeature: (feature, layer) => {
-              const label = feature.properties?.name || feature.properties?.barangay;
-              if (label) layer.bindTooltip(String(label));
-            },
+            style: { color: '#285e7a', weight: 2, fillColor: '#5ba6b8', fillOpacity: 0.06 }, interactive: false,
+            onEachFeature: (feature, layer) => { const label = feature.properties?.name || feature.properties?.barangay; if (label) layer.bindTooltip(String(label)); },
           }).addTo(map);
         })
-        .catch(() => {
-          if (active) setBoundaryError('Official barangay boundary data could not be loaded.');
-        });
+        .catch(() => setBoundaryError('Official barangay boundary data could not be loaded.'));
     }
-
-    const locationBounds = L.latLngBounds(mapPoints.map((farm) => [Number(farm.latitude), Number(farm.longitude)]));
-    if (locationBounds.isValid()) {
-      map.fitBounds(locationBounds, { padding: [24, 24], maxZoom: 14 });
-    }
-    const resizeMap = () => map.invalidateSize({ pan: false });
-    const resizeObserver = new ResizeObserver(resizeMap);
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
     resizeObserver.observe(mapContainer.current);
-    window.setTimeout(resizeMap, 100);
+    mapRef.current = map;
     setMapReady(true);
-
     return () => {
-      active = false;
-      map.off('click', chooseLocation);
-      if (previewMarker.current) previewMarker.current.remove();
-      previewMarker.current = null;
       resizeObserver.disconnect();
-      markers.forEach((marker) => markerGroup.removeLayer(marker));
       map.remove();
+      mapRef.current = null;
+      layersRef.current = null;
+      markersRef.current = new Map();
+      fittedRef.current = false;
+      setMapReady(false);
     };
-  }, [osmConsent, isDemo, mapPoints, canEditLocations]);
+  }, [osmConsent, isDemo]);
 
-  async function saveLocation() {
-    if (!selectedFarmId || !pickedLocation) return;
-    setSavingLocation(true);
-    setError('');
+  // 2. Redraw farm pins and outlines whenever the farm data changes.
+  useEffect(() => {
+    const map = mapRef.current;
+    const layers = layersRef.current;
+    if (!map || !layers) return;
+    layers.markers.clearLayers();
+    layers.outlines.clearLayers();
+    markersRef.current = new Map();
+    points.forEach((farm) => {
+      const marker = L.circleMarker([Number(farm.latitude), Number(farm.longitude)], { radius: 8, color: '#ffffff', weight: 2, fillColor: farmMarkerColor(farm), fillOpacity: 1 });
+      marker.bindTooltip(`${farm.farm_name || `Farm ${farm.id}`} · ${farm.farmer_name}`);
+      marker.on('click', (event) => {
+        L.DomEvent.stopPropagation(event);
+        const current = modeRef.current.mode;
+        if (current === 'select') {
+          setSelection((set) => { const next = new Set(set); const key = String(farm.id); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+        } else if (current === 'browse') {
+          modeRef.current.openFarm(String(farm.id));
+        }
+      });
+      layers.markers.addLayer(marker);
+      markersRef.current.set(String(farm.id), marker);
+      const outline = outlineLatLngs(farm);
+      if (outline) {
+        L.polygon(outline, { color: farmMarkerColor(farm), weight: 2, fillOpacity: 0.15 })
+          .bindTooltip(`${farm.farm_name} · ${Number(farm.area_hectares).toFixed(2)} ha`)
+          .on('click', (event) => { if (modeRef.current.mode === 'browse') { L.DomEvent.stopPropagation(event); modeRef.current.openFarm(String(farm.id)); } })
+          .addTo(layers.outlines);
+      }
+    });
+    if (!fittedRef.current && points.length) {
+      map.fitBounds(L.latLngBounds(points.map((farm) => [Number(farm.latitude), Number(farm.longitude)])), { padding: [30, 30], maxZoom: 14 });
+      fittedRef.current = true;
+    }
+  }, [points, mapReady]);
+
+  // 3. Highlight selected and opened farms.
+  useEffect(() => {
+    markersRef.current.forEach((marker, id) => {
+      const farm = farmsById.get(id);
+      const selected = selection.has(id);
+      const open = id === String(openFarmId);
+      marker.setStyle({ radius: selected || open ? 10 : 8, color: selected ? '#111827' : open ? '#f59e0b' : '#ffffff', weight: selected || open ? 3 : 2, fillColor: farm ? farmMarkerColor(farm) : '#45683b' });
+    });
+  }, [selection, openFarmId, farmsById, points]);
+
+  // 4. Show the outline being drawn, or the new pin position.
+  useEffect(() => {
+    const layer = draftLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (mode === 'draw' && draftPoints.length) {
+      if (draftPoints.length >= 3) L.polygon(draftPoints, { color: '#f59e0b', weight: 2, dashArray: '6 4', fillOpacity: 0.2 }).addTo(layer);
+      else L.polyline(draftPoints, { color: '#f59e0b', weight: 2, dashArray: '6 4' }).addTo(layer);
+      draftPoints.forEach((point) => L.circleMarker(point, { radius: 4, color: '#f59e0b', fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(layer));
+    }
+    if (mode === 'pin' && pinLocation) L.circleMarker(pinLocation, { radius: 10, color: '#f59e0b', fillColor: '#fde68a', fillOpacity: 1, weight: 3 }).addTo(layer);
+  }, [mode, draftPoints, pinLocation]);
+
+  useEffect(() => {
+    if (mapContainer.current) mapContainer.current.style.cursor = mode === 'draw' || mode === 'pin' ? 'crosshair' : '';
+  }, [mode]);
+
+  function changeMode(next) {
+    setMode(next);
+    setDraftPoints([]);
+    setPinLocation(null);
+    if (next !== 'select') setSelection(new Set());
+    if (next === 'select') setOpenFarmId(null);
+  }
+
+  function selectInView() {
+    const map = mapRef.current;
+    if (!map) return;
+    const bounds = map.getBounds();
+    setSelection((current) => {
+      const next = new Set(current);
+      points.filter((farm) => bounds.contains([Number(farm.latitude), Number(farm.longitude)]) && (!barangayFilter || farm.barangay_name === barangayFilter)).forEach((farm) => next.add(String(farm.id)));
+      return next;
+    });
+  }
+
+  function selectBarangay(name) {
+    setBarangayFilter(name);
+    if (!name) return;
+    setSelection(new Set(points.filter((farm) => farm.barangay_name === name).map((farm) => String(farm.id))));
+    const inBarangay = points.filter((farm) => farm.barangay_name === name);
+    if (inBarangay.length && mapRef.current) mapRef.current.fitBounds(L.latLngBounds(inBarangay.map((farm) => [Number(farm.latitude), Number(farm.longitude)])), { padding: [40, 40], maxZoom: 16 });
+  }
+
+  function startDraw(summary) {
+    setDrawFarm(summary.farm);
+    changeMode('draw');
+    const map = mapRef.current;
+    if (map && summary.farm.latitude) map.setView([Number(summary.farm.latitude), Number(summary.farm.longitude)], Math.max(map.getZoom(), 17));
+    toast('Click the corners of the parcel on the map, then press Save outline.', { duration: 5000 });
+  }
+
+  function startMovePin(summary) {
+    setPinFarm(summary.farm);
+    changeMode('pin');
+    toast('Click the map where this farm is.', { duration: 4000 });
+  }
+
+  async function saveOutline() {
+    if (!drawFarm || draftPoints.length < 3) return;
+    setBusy(true);
     try {
-      await api.patch(`/api/farms/${selectedFarmId}/location`, pickedLocation);
-      setPickedLocation(null);
-      setSelectedFarmId('');
-      if (previewMarker.current) previewMarker.current.remove();
-      previewMarker.current = null;
+      const response = await api.patch(`/api/farms/${drawFarm.id}/boundary`, { outline: draftPoints });
+      toast.success(`Outline saved. Area: ${Number(response.data.data.areaHectares).toFixed(2)} ha.`);
+      changeMode('browse');
+      setOpenFarmId(String(drawFarm.id));
+      setPanelRefresh((value) => value + 1);
       await loadFarms();
     } catch (requestError) {
-      setError(getApiErrorMessage(requestError));
+      toast.error(getApiErrorMessage(requestError));
     } finally {
-      setSavingLocation(false);
+      setBusy(false);
     }
   }
+
+  async function savePin() {
+    if (!pinFarm || !pinLocation) return;
+    setBusy(true);
+    try {
+      await api.patch(`/api/farms/${pinFarm.id}/location`, { latitude: pinLocation[0], longitude: pinLocation[1] });
+      toast.success('Farm location saved.');
+      changeMode('browse');
+      setOpenFarmId(String(pinFarm.id));
+      await loadFarms();
+    } catch (requestError) {
+      toast.error(getApiErrorMessage(requestError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openBatch(type) {
+    const ids = [...selection];
+    setAction({ type, farmIds: ids.map(Number), farmNames: ids.map((id) => farmsById.get(id)?.farm_name || `Farm ${id}`) });
+  }
+
+  async function afterSave() {
+    const wasBatch = action?.type?.startsWith('batch');
+    setAction(null);
+    setPanelRefresh((value) => value + 1);
+    if (wasBatch) changeMode('browse');
+    await loadFarms();
+  }
+
+  const draftArea = outlineHectares(draftPoints);
+  const showInteractive = osmConsent && !isDemo;
 
   return (
     <main className="records-page">
       <header className="records-topbar"><Brand /><Link to={user.role === 'farmer' ? '/farmer/dashboard' : '/dashboard'} className="records-back"><ArrowLeft size={16} /> Dashboard</Link></header>
       <section className="records-content">
-        <div className="records-heading"><div><span className="panel-kicker">FARM LOCATIONS · CALAPAN CITY, ORIENTAL MINDORO</span><h1>{isDemo ? 'Calapan City demo map' : 'Calapan City farm map'}</h1><p>{isDemo ? 'Presentation preview with illustrative farm points and conceptual zones.' : 'Saved farm coordinates inside the approximate Calapan map area.'}</p></div>
-          <button className="records-primary secondary" disabled={loading} onClick={loadFarms} type="button"><RefreshCw size={15} /> Refresh</button></div>
-        <div className="map-disclaimer"><MapPin size={16} /><span>{isDemo
-          ? 'PRESENTATION DEMO ONLY: small, separated sample zones and points are placed approximately on the Calapan mainland for this preview. They are not verified farm locations, real barangay names, or official boundaries, and are not saved to the database.'
-          : 'Only saved farm coordinates inside the approximate Calapan map area are shown. Coordinates outside this map extent are omitted. The rectangular extent is for map focus only, not an official city or barangay boundary.'}
-          {' The free interactive street map uses OpenStreetMap tiles after you opt in; the tile provider receives your IP address and requested map area.'}</span></div>
-        {error && <div className="records-error" role="alert">{error}<button onClick={loadFarms} type="button">Retry</button></div>}
-        {mapError && <div className="records-error" role="alert">{mapError} Showing the relative coordinate plot instead.</div>}
+        <div className="records-heading"><div><span className="panel-kicker">FARM LOCATIONS · CALAPAN CITY, ORIENTAL MINDORO</span><h1>{isDemo ? 'Calapan City demo map' : 'Calapan City farm map'}</h1>
+          <p>{isDemo ? 'Presentation preview with illustrative farm points and conceptual zones.' : canManage ? 'Click a farm to see its records and log field work. Select several farms to record one planting for all of them.' : 'Click your farm to see its records and report your crop stage.'}</p></div>
+          <button className="records-primary secondary" disabled={loading} onClick={() => loadFarms()} type="button"><RefreshCw size={15} /> Refresh</button></div>
+        {error && <div className="records-error" role="alert">{error}<button onClick={() => loadFarms()} type="button">Retry</button></div>}
         {boundaryError && <div className="records-note" role="status">{boundaryError} Farm points are still available.</div>}
-        {mapPoints.length > 0 && <label className="map-consent">
+        {!isDemo && !loading && <label className="map-consent">
           <input checked={osmConsent} onChange={(event) => setOsmConsent(event.target.checked)} type="checkbox" />
-          Load the free interactive OpenStreetMap to view {isDemo ? 'illustrative Calapan demo points' : 'authorized farm coordinates'}. The map provider receives requests for the viewed area.
+          Load the free interactive OpenStreetMap. The map provider receives your IP address and the requested map area.
         </label>}
-        {canEditLocations && !isDemo && mapPoints.length > 0 && <section className="map-edit-controls" aria-label="Set farm location">
-          <label>Farm to update
-            <select disabled={!osmConsent} onChange={(event) => { setSelectedFarmId(event.target.value); setPickedLocation(null); }} value={selectedFarmId}>
-              <option value="">Choose a farm before clicking the map</option>
-              {editableFarms.map((farm) => <option key={farm.id} value={farm.id}>{farm.farm_name || `Farm ${farm.id}`} · {farm.farmer_name}</option>)}
-            </select>
-          </label>
-          <p>{osmConsent ? 'Choose a farm, then click the interactive map to place or drag its location marker.' : 'Opt in to the interactive map above before selecting a farm location.'}</p>
-          {pickedLocation && <div className="map-save-location">
-            <span>Selected: {pickedLocation.latitude}, {pickedLocation.longitude}</span>
-            <button className="records-primary" disabled={savingLocation} onClick={saveLocation} type="button">
-              {savingLocation ? 'Saving…' : 'Save farm location'}
-            </button>
+
+        {showInteractive && canManage && <div className="map-toolbar" role="toolbar" aria-label="Map tools">
+          <div className="map-modes">
+            <button aria-pressed={mode === 'browse'} onClick={() => changeMode('browse')} type="button"><MousePointerClick size={14} /> Browse</button>
+            <button aria-pressed={mode === 'select'} onClick={() => changeMode('select')} type="button"><Check size={14} /> Select farms</button>
+          </div>
+          {mode === 'select' && <div className="map-select-tools">
+            <select aria-label="Select all farms in a barangay" onChange={(event) => selectBarangay(event.target.value)} value={barangayFilter}><option value="">Select a whole barangay…</option>{barangayNames.map((name) => <option key={name}>{name}</option>)}</select>
+            <button onClick={selectInView} type="button">Add farms in view</button>
+            <button disabled={!selection.size} onClick={() => setSelection(new Set())} type="button">Clear</button>
+            <span className="map-selected-count">{selection.size} selected</span>
+            <button className="primary" disabled={!selection.size} onClick={() => openBatch('batch-rice')} type="button"><Wheat size={14} /> Rice planting</button>
+            <button className="primary" disabled={!selection.size} onClick={() => openBatch('batch-crop')} type="button"><Sprout size={14} /> Crop planting</button>
           </div>}
-        </section>}
-        <section className="dashboard-panel coordinate-panel">
-          {loading ? <div className="chart-empty"><strong>Loading farm locations…</strong></div>
-            : !isDemo && mapPoints.length === 0 ? <div className="chart-empty"><span><MapPin size={22} /></span><strong>No saved farm coordinates in the Calapan map area</strong><p>Farm records were found, but none have coordinates inside this map extent. The presentation preview is not substituted for saved records.</p></div>
-            : osmConsent && !mapError ? <div aria-label={isDemo ? 'Illustrative Calapan demo map' : 'Calapan farm locations map'} className="interactive-map-container" ref={mapContainer} role="region">
-                {!mapReady && <div className="chart-empty"><strong>Loading interactive map…</strong></div>}
-              </div> : <svg aria-label={isDemo ? 'Illustrative Calapan City map with demo farm points and conceptual zones' : 'Relative plot of saved farm coordinates'} className="coordinate-plot" role="img" viewBox={`0 0 ${width} ${height}`}>
-                <rect height={height} rx="10" width={width} fill="#fbfcfa" />
-                {[0, 1, 2, 3, 4].map((line) => {
-                  const x = padding + (width - 2 * padding) * line / 4;
-                  const y = padding + (height - 2 * padding) * line / 4;
-                  return <g key={line}><line x1={x} y1={padding} x2={x} y2={height - padding} stroke="#e8ece4" strokeDasharray="4 5" /><line x1={padding} y1={y} x2={width - padding} y2={y} stroke="#e8ece4" strokeDasharray="4 5" /></g>;
-                })}
-                {isDemo && <>
-                  {DEMO_MAP_ZONES.map((zone) => <g key={zone.name}>
-                    <polygon points={polygonPoints(zone.coordinates)} fill="#98b67f" fillOpacity="0.22" stroke="#718f5d" strokeDasharray="5 4" strokeWidth="2" />
-                    <text className="demo-zone-label" x={projectDemoCoordinate(zone.coordinates[0][0] - 0.001, zone.coordinates[0][1] + 0.001).x} y={projectDemoCoordinate(zone.coordinates[0][0] - 0.001, zone.coordinates[0][1] + 0.001).y}>{zone.name}</text>
+          {mode === 'draw' && <div className="map-select-tools">
+            <span><PenLine size={14} /> Outlining <strong>{drawFarm?.farm_name}</strong>: {draftPoints.length} point{draftPoints.length === 1 ? '' : 's'}{draftPoints.length >= 3 ? ` · ${draftArea.toFixed(2)} ha` : ''}</span>
+            <button disabled={!draftPoints.length} onClick={() => setDraftPoints((list) => list.slice(0, -1))} type="button"><Undo2 size={14} /> Undo</button>
+            <button className="primary" disabled={busy || draftPoints.length < 3} onClick={saveOutline} type="button">{busy ? 'Saving…' : 'Save outline'}</button>
+            <button onClick={() => { changeMode('browse'); setOpenFarmId(String(drawFarm.id)); }} type="button"><X size={14} /> Cancel</button>
+          </div>}
+          {mode === 'pin' && <div className="map-select-tools">
+            <span><MapPin size={14} /> Placing <strong>{pinFarm?.farm_name}</strong>{pinLocation ? `: ${pinLocation[0].toFixed(5)}, ${pinLocation[1].toFixed(5)}` : ': click the map'}</span>
+            <button className="primary" disabled={busy || !pinLocation} onClick={savePin} type="button">{busy ? 'Saving…' : 'Save location'}</button>
+            <button onClick={() => { changeMode('browse'); setOpenFarmId(String(pinFarm.id)); }} type="button"><X size={14} /> Cancel</button>
+          </div>}
+        </div>}
+
+        <div className={`map-workspace${openFarmId && mode === 'browse' ? ' with-panel' : ''}`}>
+          <section className="dashboard-panel coordinate-panel">
+            {loading ? <div className="chart-empty"><strong>Loading farm locations…</strong></div>
+              : showInteractive ? <div aria-label="Calapan farm locations map" className="interactive-map-container map-tall" ref={mapContainer} role="region">
+                  {!mapReady && <div className="chart-empty"><strong>Loading interactive map…</strong></div>}
+                </div>
+                : <svg aria-label={isDemo ? 'Illustrative Calapan City map with demo farm points and conceptual zones' : 'Relative plot of saved farm coordinates'} className="coordinate-plot" role="img" viewBox={`0 0 ${width} ${height}`}>
+                  <rect height={height} rx="10" width={width} fill="#fbfcfa" />
+                  {[0, 1, 2, 3, 4].map((line) => {
+                    const x = padding + (width - 2 * padding) * line / 4;
+                    const y = padding + (height - 2 * padding) * line / 4;
+                    return <g key={line}><line x1={x} y1={padding} x2={x} y2={height - padding} stroke="#e8ece4" strokeDasharray="4 5" /><line x1={padding} y1={y} x2={width - padding} y2={y} stroke="#e8ece4" strokeDasharray="4 5" /></g>;
+                  })}
+                  {isDemo && <>
+                    {DEMO_MAP_ZONES.map((zone) => <g key={zone.name}><polygon points={polygonPoints(zone.coordinates)} fill="#98b67f" fillOpacity="0.22" stroke="#718f5d" strokeDasharray="5 4" strokeWidth="2" /></g>)}
+                    <text className="demo-map-title" x={width / 2} y="25" textAnchor="middle">CALAPAN CITY · ILLUSTRATIVE DEMO AREA</text>
+                  </>}
+                  {(isDemo ? DEMO_FARM_POINTS.map((farm) => ({ ...farm, ...projectDemoCoordinate(farm.latitude, farm.longitude) })) : points).map((farm) => <g key={farm.id}>
+                    <circle cx={farm.x} cy={farm.y} r="8" fill={isDemo ? '#5f8745' : farmMarkerColor(farm)} stroke="#fff" strokeWidth="3" />
+                    <title>{`${farm.farm_name || `Farm ${farm.id}`} · ${farm.farmer_name || ''}`}</title>
                   </g>)}
-                  <text className="demo-map-title" x={width / 2} y="25" textAnchor="middle">CALAPAN CITY · ILLUSTRATIVE DEMO AREA</text>
-                </>}
-                <text x={width / 2} y={height - 9} textAnchor="middle">{isDemo ? 'Longitude (approx.) →' : 'Relative longitude →'}</text>
-                <text transform={`translate(14 ${height / 2}) rotate(-90)`} textAnchor="middle">{isDemo ? 'Latitude (approx.) →' : 'Relative latitude →'}</text>
-                {mapPoints.map((farm) => <g key={farm.id}>
-                  <circle cx={farm.x} cy={farm.y} r="8" fill={isDemo ? '#5f8745' : farmMarkerColor(farm)} stroke="#fff" strokeWidth="3" />
-                  <title>{`${farm.farm_name || `Farm ${farm.id}`}${isDemo ? ' · illustrative demo only' : ` · ${farm.farmer_name}`} · ${farm.latitude}, ${farm.longitude}`}</title>
-                </g>)}
-              </svg>}
-          {mapPoints.length > 0 && <div className="map-legend"><MapPin size={14} /> {mapPoints.length} {isDemo ? 'illustrative demo points · conceptual zones, not boundaries' : `farm coordinate${mapPoints.length === 1 ? '' : 's'} · clustered by proximity`}</div>}
-        </section>
+                </svg>}
+            {!loading && <div className="map-legend"><MapPin size={14} /> {points.length} farm{points.length === 1 ? '' : 's'} on the map{outsideAreaCount ? ` · ${outsideAreaCount} outside the Calapan map area not shown` : ''}{!showInteractive && !isDemo ? ' · turn on the interactive map above to log field work' : ''}</div>}
+          </section>
+          {openFarmId && mode === 'browse' && <FarmPanel canManage={canManage} farmId={openFarmId} onAction={(type, summary) => setAction({ type, summary })} onClose={() => setOpenFarmId(null)} onDraw={startDraw} onMovePin={startMovePin} refreshKey={panelRefresh} />}
+        </div>
+
         {!isDemo && <div className="map-category-legend" aria-label="Map marker categories">
           <span><i style={{ backgroundColor: '#d97706' }} /> Crops</span>
           <span><i style={{ backgroundColor: '#2563eb' }} /> Livestock</span>
           <span><i style={{ backgroundColor: '#7c3aed' }} /> Crops and livestock</span>
-          <span><i style={{ backgroundColor: '#45683b' }} /> No crop or livestock records</span>
+          <span><i style={{ backgroundColor: '#45683b' }} /> Rice or no records</span>
+          <span><i className="ring" /> Selected</span>
         </div>}
-        {isDemo && <div className="records-table-wrap"><table className="records-table">
-          <caption className="map-table-caption">Illustrative demo points — not saved as farm records</caption>
-          <thead><tr><th>Demo point</th><th>Conceptual zone</th><th>Approx. latitude</th><th>Approx. longitude</th><th>Data status</th></tr></thead>
-          <tbody>{DEMO_FARM_POINTS.map((farm) => <tr key={farm.id}><td>{farm.farm_name}</td><td>{farm.barangay_name}</td><td>{farm.latitude.toFixed(5)}</td><td>{farm.longitude.toFixed(5)}</td><td>Illustrative only</td></tr>)}</tbody>
-        </table></div>}
+
         <div className="records-table-wrap"><table className="records-table">
-          <thead><tr><th>Farm</th><th>Farmer</th><th>Barangay</th><th>Latitude</th><th>Longitude</th></tr></thead>
+          <thead><tr><th>Farm</th><th>Farmer</th><th>Barangay</th><th>Area</th><th>Outline</th></tr></thead>
           <tbody>{loading ? <tr><td className="records-empty" colSpan="5">Loading farm records…</td></tr>
-            : points.length === 0 ? <tr><td className="records-empty" colSpan="5">No saved farm coordinates in the Calapan map area.</td></tr>
-              : points.map((farm) => <tr key={farm.id}><td>{farm.farm_name || `Farm ${farm.id}`}</td><td>{farm.farmer_name}</td><td>{farm.barangay_name}</td><td>{farm.latitude}</td><td>{farm.longitude}</td></tr>)}
+            : farms.length === 0 ? <tr><td className="records-empty" colSpan="5">No farm records yet.</td></tr>
+              : farms.map((farm) => <tr className={String(farm.id) === String(openFarmId) ? 'map-row-open' : ''} key={farm.id} onClick={() => { if (showInteractive) { setOpenFarmId(String(farm.id)); changeMode('browse'); if (isWithinCalapanMapArea(farm)) mapRef.current?.setView([Number(farm.latitude), Number(farm.longitude)], Math.max(mapRef.current.getZoom(), 15)); } }}>
+                <td>{farm.farm_name || `Farm ${farm.id}`}</td><td>{farm.farmer_name}</td><td>{farm.barangay_name}</td>
+                <td>{farm.area_hectares ? `${Number(farm.area_hectares).toFixed(2)} ha` : '—'}</td><td>{outlineLatLngs(farm) ? 'Drawn' : isWithinCalapanMapArea(farm) ? 'Pin only' : 'No location'}</td></tr>)}
           </tbody>
         </table></div>
-        {outsideAreaCount > 0 && <p className="map-legend">{outsideAreaCount} farm record{outsideAreaCount === 1 ? '' : 's'} with coordinates outside this approximate map extent {outsideAreaCount === 1 ? 'is' : 'are'} not shown.</p>}
       </section>
+      {action && <QuickActionDialog action={action} onClose={() => setAction(null)} onSaved={afterSave} refs={refs} />}
     </main>
   );
 }

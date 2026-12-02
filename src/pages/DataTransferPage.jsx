@@ -44,6 +44,111 @@ function downloadCsv(filename, rows, headers) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+const masterListHeaders = [
+  'rsbsaNumber', 'barangay', 'firstName', 'middleName', 'lastName', 'suffix', 'sex', 'birthDate', 'phone', 'address',
+  'primaryLivelihood', 'farmName', 'locationDescription', 'ownershipType', 'latitude', 'longitude', 'areaHectares',
+  'commodity', 'plantingDate', 'expectedHarvestDate', 'season',
+];
+const actionLabels = { new: 'New', update: 'Update', unchanged: 'No change', none: '—' };
+
+async function masterListAsCsv(selectedFile) {
+  if (/\.xlsx$/i.test(selectedFile.name)) {
+    const rows = await readSheet(selectedFile);
+    if (rows.length > 1001 || rows.some((row) => row.length > 40)) throw new Error('The worksheet is larger than 1,000 rows or 40 columns. Split it by barangay.');
+    const pad2 = (value) => String(value).padStart(2, '0');
+    return rows.map((row) => row.map((value) => {
+      const normalized = value instanceof Date ? `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())}` : value;
+      return quoteImportCsv(normalized);
+    }).join(',')).join('\r\n');
+  }
+  if (!/\.csv$/i.test(selectedFile.name)) throw new Error('Choose a CSV or XLSX file.');
+  return selectedFile.text();
+}
+
+/**
+ * Master list (RSBSA-style) import: one row per farm parcel. The same list can
+ * be imported every season; farmers are matched by RSBSA number and updated,
+ * not duplicated. A preview always runs first.
+ */
+function MasterListImport({ onImported }) {
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function send(commit) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const csv = await masterListAsCsv(file);
+      if (!csv || csv.length > 4000000) throw new Error('The converted file must contain rows and be smaller than 4 MB.');
+      const response = await api.post('/api/imports/master-list', { filename: file.name, csv, commit }, { timeout: 180000 });
+      if (commit) {
+        setResult(response.data.data);
+        setPreview(null);
+        toast.success('Master list imported.');
+        onImported();
+      } else {
+        setPreview(response.data.data);
+        setResult(null);
+      }
+    } catch (requestError) {
+      toast.error(getApiErrorMessage(requestError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const shown = result || preview;
+  const summary = shown?.summary;
+  const willChange = summary ? summary.farmersNew + summary.farmersUpdated + summary.farmsNew + summary.farmsUpdated + summary.plantingsNew : 0;
+  return (
+    <section className="transfer-card">
+      <div className="panel-title-row"><div><span className="panel-kicker">MASTER LIST · RECOMMENDED</span><h2><FileUp size={17} /> Import the farmer master list (RSBSA)</h2></div></div>
+      <p>One row per farm parcel: the farmer, the parcel and its current planting. Farmers are matched by RSBSA number, so importing an updated list next season <strong>updates</strong> existing records instead of duplicating them. You always see a preview before anything is saved. Up to 1,000 rows per file.</p>
+      <div className="transfer-actions">
+        <button className="records-primary secondary" onClick={() => downloadCsv('agritrack-master-list-template.csv', [], masterListHeaders)} type="button"><ArrowDownToLine size={15} /> Blank template</button>
+        <a className="records-primary secondary" download href="/samples/calapan-demo-master-list.csv"><ArrowDownToLine size={15} /> Calapan demo list</a>
+        <div className="transfer-upload">
+          <label>CSV or XLSX file<input accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => { setFile(event.target.files?.[0] || null); setPreview(null); setResult(null); }} type="file" /></label>
+          <button className="records-primary" disabled={busy || !file} onClick={() => send(false)} type="button">{busy && !preview ? 'Checking…' : 'Preview'}</button>
+        </div>
+      </div>
+      <p className="records-form-hint">Column names are flexible: "RSBSA No.", "Brgy", "Surname", "Date planted" and similar office spellings are recognised. Commodity is a rice variety (e.g. NSIC Rc 222) or a crop (e.g. Talong). Dates can be 2026-11-12 or 11/12/2026.</p>
+
+      {summary && <div className="master-preview" aria-live="polite">
+        <div className="master-summary">
+          <span><strong>{summary.farmersNew}</strong> new farmers</span>
+          <span><strong>{summary.farmersUpdated}</strong> farmers updated</span>
+          <span><strong>{summary.farmsNew}</strong> new farms</span>
+          <span><strong>{summary.farmsUpdated}</strong> farms updated</span>
+          <span><strong>{summary.plantingsNew}</strong> new plantings</span>
+          <span><strong>{summary.unchanged}</strong> rows unchanged</span>
+          <span className={summary.errors ? 'has-errors' : ''}><strong>{summary.errors}</strong> errors</span>
+        </div>
+        {result ? <p className="records-note"><ShieldCheck size={14} /> Saved. Import ID {result.importId}. Rows with errors were skipped; fix them and import the same file again.</p>
+          : <div className="transfer-actions">
+            <button className="records-primary" disabled={busy || willChange === 0} onClick={() => send(true)} type="button">{busy ? 'Importing…' : `Import ${willChange} change${willChange === 1 ? '' : 's'}`}</button>
+            <button className="records-primary secondary" onClick={() => setPreview(null)} type="button">Cancel</button>
+            {summary.errors > 0 && <span className="records-form-hint">Rows with errors will be skipped.</span>}
+          </div>}
+        {shown.ignoredColumns?.length > 0 && <p className="records-form-hint">Ignored columns: {shown.ignoredColumns.join(', ')}.</p>}
+        <div className="records-table-wrap master-table"><table className="records-table">
+          <thead><tr><th>Line</th><th>Farmer</th><th>Farm</th><th>Barangay</th><th>Farmer</th><th>Farm</th><th>Planting</th><th>Details</th></tr></thead>
+          <tbody>{shown.rows.map((row) => row.error
+            ? <tr className="master-error" key={row.line}><td>{row.line}</td><td colSpan="7">{row.error}</td></tr>
+            : <tr key={row.line}><td>{row.line}</td><td>{row.farmer}</td><td>{row.farm}</td><td>{row.barangay}</td>
+              <td><span className={`master-tag ${row.farmerAction}`}>{actionLabels[row.farmerAction]}</span></td>
+              <td><span className={`master-tag ${row.farmAction}`}>{actionLabels[row.farmAction]}</span></td>
+              <td><span className={`master-tag ${row.plantingAction}`}>{actionLabels[row.plantingAction]}</span></td>
+              <td>{[row.planting, ...(row.changes || [])].filter(Boolean).join(' · ')}</td></tr>)}
+          </tbody>
+        </table></div>
+      </div>}
+    </section>
+  );
+}
+
 function importErrors(value) {
   if (!value) return [];
   try {
@@ -214,6 +319,8 @@ export default function DataTransferPage() {
           {!googleClientId() && <p className="records-form-hint">Google Sheets export requires VITE_GOOGLE_CLIENT_ID and the Google Sheets API enabled in your project.</p>}
           {googleSheetUrl && <a className="records-text-button" href={googleSheetUrl} rel="noreferrer" target="_blank">Open the created Google Sheet</a>}
         </section>
+
+        <MasterListImport onImported={loadHistory} />
 
         <section className="transfer-card">
           <div className="panel-title-row"><div><span className="panel-kicker">DATA IMPORT</span><h2><FileUp size={17} /> Import agricultural records</h2></div></div>
