@@ -30,6 +30,7 @@ export default function AccountsPage() {
   const [status, setStatus] = useState('');
   const [form, setForm] = useState(emptyForm);
   const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -91,6 +92,28 @@ export default function AccountsPage() {
     }
   }
 
+  function startEdit(account) {
+    setShowForm(false);
+    setEditing({ id: account.id, fullName: account.full_name || '', email: account.email || '', originalEmail: account.email || '' });
+  }
+
+  async function saveEdit(event) {
+    event.preventDefault();
+    const emailChanged = editing.email.trim().toLowerCase() !== editing.originalEmail.toLowerCase();
+    if (emailChanged && !window.confirm('Changing the email signs this user out and removes their Google sign-in link. Continue?')) return;
+    setSaving(true);
+    try {
+      await api.patch(`/api/admin/users/${editing.id}`, { fullName: editing.fullName, email: editing.email });
+      toast.success('Account updated and audited.');
+      setEditing(null);
+      await loadAccounts(pagination?.page || 1);
+    } catch (requestError) {
+      toast.error(getApiErrorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function resetPassword(account) {
     const password = window.prompt(`Enter a new password for ${account.full_name || account.username} (at least 12 characters).`);
     if (password === null) return;
@@ -128,6 +151,18 @@ export default function AccountsPage() {
             <button className="records-primary" disabled={saving} type="submit">{saving ? 'Saving…' : 'Create account'}</button>
           </form>
         )}
+        {editing && (
+          <form className="records-form" onSubmit={saveEdit}>
+            <h2>Edit account</h2>
+            <p className="records-form-hint">Changing the email signs the user out and removes any linked Google sign-in.</p>
+            <div className="records-form-grid">
+              <label>Full name<input maxLength="150" onChange={(event) => setEditing({ ...editing, fullName: event.target.value })} required value={editing.fullName} /></label>
+              <label>Email<input maxLength="255" onChange={(event) => setEditing({ ...editing, email: event.target.value })} required type="email" value={editing.email} /></label>
+            </div>
+            <button className="records-primary" disabled={saving} type="submit">{saving ? 'Saving…' : 'Save changes'}</button>
+            {' '}<button className="records-text-button" onClick={() => setEditing(null)} type="button">Cancel</button>
+          </form>
+        )}
         <div className="records-toolbar accounts-toolbar">
           <form className="records-search" onSubmit={(event) => { event.preventDefault(); loadAccounts(); }}><Search size={16} /><input maxLength="100" onChange={(event) => setQuery(event.target.value)} placeholder="Search name, username, or email" value={query} /><button type="submit">Search</button></form>
           <select aria-label="Filter by role" onChange={(event) => setRole(event.target.value)} value={role}><option value="">All roles</option>{options.roles.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select>
@@ -148,6 +183,7 @@ export default function AccountsPage() {
                       <td>{account.role === 'farmer' ? `Farmer #${account.farmer_id || '—'}` : account.barangay_name || 'City-wide'}</td>
                       <td><span className={`record-status ${Number(account.is_active) ? 'active' : 'inactive'}`}>{Number(account.is_active) ? 'Active' : 'Inactive'}</span></td>
                       <td className="record-actions">
+                        {account.role !== 'cao_admin' && <button className="records-text-button" onClick={() => startEdit(account)} type="button">Edit</button>}
                         {account.role !== 'cao_admin' && <button className="records-text-button" onClick={() => setActive(account, !Number(account.is_active))} type="button">{Number(account.is_active) ? 'Deactivate' : 'Activate'}</button>}
                         {account.role !== 'cao_admin' && <button className="records-text-button" onClick={() => resetPassword(account)} type="button">Reset password</button>}
                       </td>

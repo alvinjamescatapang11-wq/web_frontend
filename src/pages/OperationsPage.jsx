@@ -123,8 +123,10 @@ export default function OperationsPage() {
     setSavingFeed(true);
     try {
       const response = await api.post('/api/calendar/feed-token');
-      const apiOrigin = new URL(api.defaults.baseURL || '/', window.location.href).origin;
-      setCalendarFeedUrl(new URL(`/api/calendar/feed/${response.data.data.token}.ics`, apiOrigin).href);
+      // Keep the API base path (for example "/public" on Render), not just its origin.
+      const apiBase = new URL(api.defaults.baseURL || '/', window.location.href);
+      const basePath = apiBase.pathname.replace(/\/+$/, '');
+      setCalendarFeedUrl(new URL(`${basePath}/api/calendar/feed/${response.data.data.token}.ics`, apiBase.origin).href);
       toast.success('Calendar feed link created. Copy it now; it is only shown once.');
     } catch (requestError) {
       toast.error(getApiErrorMessage(requestError));
