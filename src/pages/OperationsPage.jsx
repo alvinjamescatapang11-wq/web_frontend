@@ -192,7 +192,7 @@ export default function OperationsPage() {
         </form>}
 
         <section className="records-form calendar-feed-card">
-          <div><h2>Subscribe in Google Calendar</h2><p className="records-form-hint">Create a private iCal link for the calendar events visible to your account. Anyone with the link can view those events.</p></div>
+          <div><h2>Subscribe in Google Calendar</h2><p className="records-form-hint">Create a private iCal link for the calendar events visible to your account, including planting dates, expected harvests, and livestock health due dates from the farm records. Anyone with the link can view those events.</p></div>
           <div className="calendar-feed-actions">
             <button className="records-primary secondary" disabled={savingFeed} onClick={createCalendarFeed} type="button">{savingFeed ? 'Working…' : 'Create or rotate feed link'}</button>
             <button className="records-text-button" disabled={savingFeed} onClick={revokeCalendarFeed} type="button">Revoke feed</button>
@@ -220,7 +220,7 @@ export default function OperationsPage() {
           <section className="dashboard-panel operations-panel">
             <div className="panel-title-row"><div><span className="panel-kicker">SCHEDULE</span><h2><CalendarDays size={16} /> Calendar</h2></div><span className="activity-count">{events.length}</span></div>
             <ul className="operations-list">{loading ? <li>Loading calendar…</li> : events.length === 0 ? <li>No calendar events.</li> : events.map((item) => <li key={item.id}>
-              <div><strong>{item.title}</strong><p>{item.description || item.event_type}</p><small>{new Date(item.starts_at.replace(' ', 'T')).toLocaleString()} · {item.barangay_name || 'All audiences'}</small></div>
+              <div><strong>{item.title}</strong><p>{item.description || item.event_type}</p><small>{item.all_day ? new Date(item.starts_at.replace(' ', 'T')).toLocaleDateString() : new Date(item.starts_at.replace(' ', 'T')).toLocaleString()} · {item.barangay_name || 'All audiences'}{item.source === 'system' ? ' · From farm records' : ''}</small></div>
             </li>)}</ul>
           </section>
           <section className="dashboard-panel operations-panel">
