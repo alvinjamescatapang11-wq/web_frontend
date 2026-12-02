@@ -581,3 +581,12 @@ a.records-primary { text-decoration: none; }
 .cal-toggle { min-height: 30px; padding: 0 10px; font-size: 10.5px; }
 .cal-collapsed-note { margin: 10px 0 0; line-height: 1.5; }
 .cal-upcoming { max-height: 520px; overflow-y: auto; padding-right: 2px; }
+
+/* Google Calendar sync: compact button with a drop-down panel in the page heading */
+.cal-sync { position: relative; flex: none; align-self: flex-start; }
+.cal-sync-button { white-space: nowrap; }
+.cal-sync-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 61; width: min(380px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px; border: 1px solid #dfe7d7; border-radius: 10px; background: #fff; box-shadow: 0 12px 32px #1f2c1a2e; }
+.cal-sync-panel .records-form-hint { margin: 0; }
+.cal-sync-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-sync-head h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
+@media (max-width: 650px) { .cal-sync { align-self: stretch; } .cal-sync-panel { left: 0; right: auto; } }

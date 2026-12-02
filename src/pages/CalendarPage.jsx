@@ -79,6 +79,7 @@ export default function CalendarPage() {
   const [menu, setMenu] = useState(null);
   const [draft, setDraft] = useState(null);
   const [showUpcoming, setShowUpcoming] = useState(false);
+  const [showSync, setShowSync] = useState(false);
   const [feedUrl, setFeedUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -153,8 +154,8 @@ export default function CalendarPage() {
   }
 
   useEffect(() => {
-    if (!menu && !draft) return undefined;
-    const onKey = (event) => { if (event.key === 'Escape') { setMenu(null); setDraft(null); } };
+    if (!menu && !draft && !showSync) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') { setMenu(null); setDraft(null); setShowSync(false); } };
     const closeMenu = () => setMenu(null);
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', closeMenu, true);
@@ -164,7 +165,7 @@ export default function CalendarPage() {
       window.removeEventListener('scroll', closeMenu, true);
       window.removeEventListener('resize', closeMenu);
     };
-  }, [menu, draft]);
+  }, [menu, draft, showSync]);
 
   function draftEnd(current) {
     if (current.duration === 'custom') return current.endsAt || null;
@@ -270,6 +271,35 @@ export default function CalendarPage() {
       <section className="records-content">
         <div className="records-heading">
           <div><span className="panel-kicker">SCHEDULE</span><h1>Calendar</h1><p>Office events and dates from the farm records. {SCOPE_TEXT[user.role] || ''}</p></div>
+          <div className="cal-sync">
+            <button aria-controls="cal-sync-panel" aria-expanded={showSync} className="records-primary secondary cal-sync-button" onClick={() => setShowSync((open) => !open)} type="button"><Link2 size={15} /> Google Calendar sync {showSync ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>
+            {showSync && <>
+              <div className="cal-menu-backdrop" onClick={() => setShowSync(false)} />
+              <section aria-label="Sync with Google Calendar" className="cal-sync-panel" id="cal-sync-panel">
+                <div className="cal-sync-head"><h2><Link2 size={15} /> Sync with Google Calendar</h2><button aria-label="Close" className="records-text-button" onClick={() => setShowSync(false)} type="button"><X size={14} /></button></div>
+                <p className="records-form-hint">Free, one-way sync. Everything on this calendar appears in your Google Calendar and keeps updating; Google refreshes every few hours. For one item right away, use its <strong>Google</strong> button. The private link works like a password.</p>
+                {!feedUrl ? (
+                  <div className="calendar-feed-actions">
+                    <button className="records-primary" disabled={savingFeed} onClick={createFeed} type="button">{savingFeed ? 'Working…' : 'Set up sync'}</button>
+                    <button className="records-text-button" disabled={savingFeed} onClick={revokeFeed} type="button">Turn off sync</button>
+                  </div>
+                ) : (
+                  <>
+                    <ol className="cal-steps">
+                      <li>Press <strong>Open Google Calendar</strong>, then <strong>Add</strong>.</li>
+                      <li>If Google does not ask, copy the link and use <em>Other calendars → + → From URL</em>.</li>
+                    </ol>
+                    <div className="calendar-feed-actions">
+                      <a className="records-primary" href={googleSubscribeUrl} rel="noreferrer" target="_blank"><ExternalLink size={15} /> Open Google Calendar</a>
+                      <button className="records-primary secondary" onClick={copyFeed} type="button"><Copy size={15} /> Copy link</button>
+                    </div>
+                    <div className="calendar-feed-link"><input aria-label="Private calendar link" readOnly value={feedUrl} /></div>
+                    <button className="records-text-button" disabled={savingFeed} onClick={revokeFeed} type="button">Turn off sync</button>
+                  </>
+                )}
+              </section>
+            </>}
+          </div>
         </div>
         {error && <div className="records-error" role="alert">{error}<button onClick={() => loadData()} type="button">Retry</button></div>}
         <p className="records-form-hint cal-tip">{canManage ? 'To add an event, right-click a date on the calendar and choose Add event on this date.' : 'Right-click a date to view its schedule.'}</p>
@@ -360,29 +390,6 @@ export default function CalendarPage() {
           </aside>
         </div>
 
-        <section className="records-form calendar-feed-card">
-          <div><h2><Link2 size={16} /> Sync with Google Calendar</h2>
-            <p className="records-form-hint">Free, one-way sync: everything on this calendar appears in your Google Calendar and keeps updating. Google refreshes subscribed calendars every few hours. To add a single item right away, use its <strong>Google</strong> button above. The private link works like a password; turn sync off at any time.</p></div>
-          {!feedUrl ? (
-            <div className="calendar-feed-actions">
-              <button className="records-primary" disabled={savingFeed} onClick={createFeed} type="button">{savingFeed ? 'Working…' : 'Set up Google Calendar sync'}</button>
-              <button className="records-text-button" disabled={savingFeed} onClick={revokeFeed} type="button">Turn off sync</button>
-            </div>
-          ) : (
-            <>
-              <ol className="cal-steps">
-                <li>Press <strong>Open Google Calendar</strong>, then <strong>Add</strong> in the window that opens.</li>
-                <li>If Google does not ask, copy the link and use <em>Other calendars → + → From URL</em> in Google Calendar.</li>
-              </ol>
-              <div className="calendar-feed-actions">
-                <a className="records-primary" href={googleSubscribeUrl} rel="noreferrer" target="_blank"><ExternalLink size={15} /> Open Google Calendar</a>
-                <button className="records-primary secondary" onClick={copyFeed} type="button"><Copy size={15} /> Copy link</button>
-                <button className="records-text-button" disabled={savingFeed} onClick={revokeFeed} type="button">Turn off sync</button>
-              </div>
-              <div className="calendar-feed-link"><input aria-label="Private calendar link" readOnly value={feedUrl} /></div>
-            </>
-          )}
-        </section>
       </section>
     </main>
   );
