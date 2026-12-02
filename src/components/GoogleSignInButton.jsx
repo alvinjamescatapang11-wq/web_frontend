@@ -25,7 +25,8 @@ export default function GoogleSignInButton({ onCredential }) {
           type: 'standard',
           theme: 'outline',
           size: 'large',
-          text: 'continue_with',
+          text: 'signin_with',
+          locale: 'en',
           shape: 'rectangular',
           width: 360,
         });

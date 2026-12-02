@@ -165,7 +165,7 @@ function LoginPage() {
           <div className="login-heading">
             <span className="login-eyebrow">SECURE WORKSPACE</span>
             <h2>Welcome back</h2>
-            <p>Sign in with your CAO, barangay, or farmer account.</p>
+            <p>Log in with your CAO, barangay, or farmer account.</p>
           </div>
 
           <form className="login-form" onSubmit={forgotPassword ? requestPasswordReset : handleSubmit}>
@@ -217,7 +217,7 @@ function LoginPage() {
             {resetNotice && <div className="form-success" role="status">{resetNotice}</div>}
 
             <button className="sign-in-button" disabled={submitting} type="submit">
-              {submitting ? <><span className="button-spinner" /> Please wait…</> : forgotPassword ? <>Send reset link <ArrowUpRight size={17} /></> : <>Sign in <ArrowUpRight size={17} /></>}
+              {submitting ? <><span className="button-spinner" /> Please wait…</> : forgotPassword ? <>Send reset link <ArrowUpRight size={17} /></> : <>Login <ArrowUpRight size={17} /></>}
             </button>
             {forgotPassword && <button className="login-link-button" onClick={() => { setForgotPassword(false); setFormError(''); setResetNotice(''); }} type="button">Back to sign in</button>}
           </form>
@@ -267,7 +267,7 @@ function ResetPasswordPage() {
       <section className="reset-password-card">
         <h1>Choose a new password</h1>
         {complete ? <>
-          <p>Your password has been updated. Sign in with your new password.</p>
+          <p>Your password has been updated. Log in with your new password.</p>
           <button className="records-primary" onClick={() => navigate('/login', { replace: true })} type="button">Go to sign in</button>
         </> : !/^[a-f0-9]{64}$/i.test(token) ? <>
           <p role="alert">This reset link is invalid or missing. Request a new link from the sign-in page.</p>
