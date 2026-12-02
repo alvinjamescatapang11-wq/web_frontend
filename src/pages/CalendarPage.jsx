@@ -14,6 +14,16 @@ const CATEGORIES = [
 ];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const EVENT_TYPES = ['meeting', 'training', 'seed distribution', 'field visit', 'vaccination drive', 'other'];
+const DURATIONS = [
+  { value: '30', label: '30 minutes' },
+  { value: '60', label: '1 hour' },
+  { value: '120', label: '2 hours' },
+  { value: '180', label: '3 hours' },
+  { value: '240', label: 'Half day (4 hours)' },
+  { value: '480', label: 'Whole day (8 hours)' },
+  { value: 'custom', label: 'Custom end date and time' },
+];
+const emptyDraft = (day) => ({ title: '', description: '', eventType: 'meeting', date: day, time: '08:00', duration: '60', endsAt: '', barangayId: '' });
 const SCOPE_TEXT = {
   cao_admin: 'Showing every barangay.',
   cao_staff: 'Showing every barangay.',
@@ -66,8 +76,8 @@ export default function CalendarPage() {
   const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
   const [selectedDay, setSelectedDay] = useState(todayKey);
   const [visible, setVisible] = useState(() => new Set(CATEGORIES.map((item) => item.key)));
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', eventType: 'meeting', startsAt: `${todayKey}T08:00`, endsAt: '', barangayId: '' });
+  const [menu, setMenu] = useState(null);
+  const [draft, setDraft] = useState(null);
   const [feedUrl, setFeedUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -120,16 +130,60 @@ export default function CalendarPage() {
   function moveMonth(step) { setMonth((current) => new Date(current.getFullYear(), current.getMonth() + step, 1)); }
   function goToday() { const now = new Date(); setMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setSelectedDay(todayKey); }
   function toggle(key) { setVisible((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; }); }
-  function openForm() { setForm((current) => ({ ...current, startsAt: `${selectedDay}T08:00`, endsAt: '' })); setShowForm(true); }
+  function openDraft(day) { setMenu(null); setSelectedDay(day); setDraft(emptyDraft(day)); }
+
+  // Right-click (or the keyboard menu key) on a day opens a small menu for that date.
+  function openMenu(event, key) {
+    event.preventDefault();
+    setSelectedDay(key);
+    const width = 220;
+    const height = canManage ? 150 : 120;
+    // The keyboard menu key reports no pointer position; open beside the day instead.
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX || box.left + box.width / 2;
+    const y = event.clientY || box.top + box.height / 2;
+    setMenu({
+      day: key,
+      x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
+    });
+  }
+
+  useEffect(() => {
+    if (!menu && !draft) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') { setMenu(null); setDraft(null); } };
+    const closeMenu = () => setMenu(null);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('resize', closeMenu);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('resize', closeMenu);
+    };
+  }, [menu, draft]);
+
+  function draftEnd(current) {
+    if (current.duration === 'custom') return current.endsAt || null;
+    const end = parseLocal(`${current.date}T${current.time}`);
+    end.setMinutes(end.getMinutes() + Number(current.duration));
+    return `${toKey(end)}T${pad(end.getHours())}:${pad(end.getMinutes())}`;
+  }
 
   async function createEvent(event) {
     event.preventDefault();
+    const startsAt = `${draft.date}T${draft.time}`;
+    const endsAt = draftEnd(draft);
+    if (endsAt && endsAt < startsAt) { toast.error('The event must end after it starts.'); return; }
     setSaving(true);
     try {
-      await api.post('/api/calendar', { ...form, barangayId: form.barangayId ? Number(form.barangayId) : null, endsAt: form.endsAt || null });
+      await api.post('/api/calendar', {
+        title: draft.title, description: draft.description, eventType: draft.eventType,
+        startsAt, endsAt, barangayId: draft.barangayId ? Number(draft.barangayId) : null,
+      });
       toast.success('Calendar event created.');
-      setForm({ title: '', description: '', eventType: 'meeting', startsAt: `${selectedDay}T08:00`, endsAt: '', barangayId: '' });
-      setShowForm(false);
+      setSelectedDay(draft.date);
+      setDraft(null);
       await loadData();
     } catch (requestError) {
       toast.error(getApiErrorMessage(requestError));
@@ -195,22 +249,45 @@ export default function CalendarPage() {
       <section className="records-content">
         <div className="records-heading">
           <div><span className="panel-kicker">SCHEDULE</span><h1>Calendar</h1><p>Office events and dates from the farm records. {SCOPE_TEXT[user.role] || ''}</p></div>
-          {canManage && <button className="records-primary" onClick={() => (showForm ? setShowForm(false) : openForm())} type="button">{showForm ? <X size={15} /> : <Plus size={15} />} {showForm ? 'Close' : 'Add event'}</button>}
+          {canManage && <button className="records-primary" onClick={() => openDraft(selectedDay)} type="button"><Plus size={15} /> Add event</button>}
         </div>
         {error && <div className="records-error" role="alert">{error}<button onClick={loadData} type="button">Retry</button></div>}
+        <p className="records-form-hint cal-tip">Tip: right-click a date{canManage ? ' to add an event on it or view its schedule' : ' to view its schedule'}.</p>
 
-        {showForm && <form className="records-form" onSubmit={createEvent}>
-          <h2>Add a calendar event</h2>
-          <div className="records-form-grid">
-            <label>Title<input maxLength="200" onChange={(event) => setForm({ ...form, title: event.target.value })} required value={form.title} /></label>
-            <label>Event type<select onChange={(event) => setForm({ ...form, eventType: event.target.value })} value={form.eventType}>{EVENT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
-            {canSelectBarangay && <label>Audience<select onChange={(event) => setForm({ ...form, barangayId: event.target.value })} value={form.barangayId}><option value="">All barangays</option>{barangays.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-            <label>Starts<input onChange={(event) => setForm({ ...form, startsAt: event.target.value })} required type="datetime-local" value={form.startsAt} /></label>
-            <label>Ends<input min={form.startsAt} onChange={(event) => setForm({ ...form, endsAt: event.target.value })} type="datetime-local" value={form.endsAt} /></label>
-            <label className="records-wide-field">Description<input maxLength="10000" onChange={(event) => setForm({ ...form, description: event.target.value })} value={form.description} /></label>
+        {menu && <>
+          <div className="cal-menu-backdrop" onClick={() => setMenu(null)} onContextMenu={(event) => { event.preventDefault(); setMenu(null); }} />
+          <div className="cal-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+            <div className="cal-menu-title">{fromKey(menu.day).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}</div>
+            {canManage && <button autoFocus onClick={() => openDraft(menu.day)} role="menuitem" type="button"><Plus size={14} /> Add event on this date</button>}
+            <button autoFocus={!canManage} onClick={() => { setSelectedDay(menu.day); setMenu(null); }} role="menuitem" type="button"><CalendarDays size={14} /> View this day</button>
+            <button onClick={() => setMenu(null)} role="menuitem" type="button"><X size={14} /> Cancel</button>
           </div>
-          <button className="records-primary" disabled={saving} type="submit">{saving ? 'Saving…' : 'Save event'}</button>
-        </form>}
+        </>}
+
+        {draft && <div className="cal-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDraft(null); }}>
+          <form aria-labelledby="cal-dialog-title" aria-modal="true" className="records-form cal-dialog" onSubmit={createEvent} role="dialog">
+            <div className="cal-dialog-head">
+              <div><h2 id="cal-dialog-title">Add event</h2><p className="records-form-hint">{fromKey(draft.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p></div>
+              <button aria-label="Close" className="records-text-button" onClick={() => setDraft(null)} type="button"><X size={15} /></button>
+            </div>
+            <div className="records-form-grid">
+              <label>Event type<select onChange={(event) => setDraft({ ...draft, eventType: event.target.value })} value={draft.eventType}>{EVENT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
+              <label>Title<input autoFocus maxLength="200" onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="e.g. Seed distribution" required value={draft.title} /></label>
+              <label>Date<input onChange={(event) => setDraft({ ...draft, date: event.target.value })} required type="date" value={draft.date} /></label>
+              <label>Start time<input onChange={(event) => setDraft({ ...draft, time: event.target.value })} required type="time" value={draft.time} /></label>
+              <label>How long<select onChange={(event) => setDraft({ ...draft, duration: event.target.value })} value={draft.duration}>{DURATIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+              {draft.duration === 'custom'
+                ? <label>Ends<input min={`${draft.date}T${draft.time}`} onChange={(event) => setDraft({ ...draft, endsAt: event.target.value })} required type="datetime-local" value={draft.endsAt} /></label>
+                : <label>Ends<input readOnly value={(() => { const end = draftEnd(draft); return end ? parseLocal(end).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; })()} /></label>}
+              {canSelectBarangay && <label>Audience<select onChange={(event) => setDraft({ ...draft, barangayId: event.target.value })} value={draft.barangayId}><option value="">All barangays</option>{barangays.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+              <label className="records-wide-field">Description<input maxLength="10000" onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="Venue, what to bring, who should attend" value={draft.description} /></label>
+            </div>
+            <div className="cal-dialog-actions">
+              <button className="records-primary" disabled={saving} type="submit">{saving ? 'Saving…' : 'Save event'}</button>
+              <button className="records-primary secondary" onClick={() => setDraft(null)} type="button">Cancel</button>
+            </div>
+          </form>
+        </div>}
 
         <div className="cal-layout">
           <section className="dashboard-panel cal-month">
@@ -235,7 +312,7 @@ export default function CalendarPage() {
                 if (key === todayKey) classes.push('today');
                 if (key === selectedDay) classes.push('selected');
                 return (
-                  <button aria-label={`${day.toDateString()}, ${list.length} item${list.length === 1 ? '' : 's'}`} className={classes.join(' ')} key={key} onClick={() => setSelectedDay(key)} role="gridcell" type="button">
+                  <button aria-label={`${day.toDateString()}, ${list.length} item${list.length === 1 ? '' : 's'}`} className={classes.join(' ')} key={key} onClick={() => setSelectedDay(key)} onContextMenu={(event) => openMenu(event, key)} role="gridcell" type="button">
                     <span className="cal-date">{day.getDate()}</span>
                     {list.slice(0, 3).map((item) => <span className={`cal-chip cal-${categoryOf(item)}`} key={item.id}>{item.title}</span>)}
                     {list.length > 3 && <span className="cal-more">+{list.length - 3} more</span>}
