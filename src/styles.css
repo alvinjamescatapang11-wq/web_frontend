@@ -650,3 +650,10 @@ a.records-primary.secondary { text-decoration: none; }
 .map-copy-season { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; color: #294229; border: 1px solid #dfe7d7; border-radius: 8px; background: #fff; font-size: 11px; font-weight: 650; }
 .map-copy-season:hover { background: #f1f6e9; }
 .map-select-tools button.active { color: #fff; border-color: #111827; background: #111827; }
+
+/* Leaflet gives its panes z-index 400 to 1000. Contain them inside the map box,
+   and keep pop-up forms and menus above every page element. */
+.interactive-map-container { isolation: isolate; z-index: 0; }
+.cal-dialog-backdrop { z-index: 2000; }
+.cal-menu-backdrop { z-index: 1990; }
+.cal-menu, .cal-sync-panel { z-index: 1995; }
