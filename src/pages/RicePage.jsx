@@ -164,15 +164,15 @@ export default function RicePage() {
             {varieties.length === 0 && <p className="rice-empty">No verified rice variety and maturity duration are configured. Add CAO-approved reference data before creating a planting; sample values are deliberately excluded.</p>}
             <div className="records-form-grid">
               <label>Farmer<select onChange={(event) => setPlantingForm({ ...plantingForm, farmerId: event.target.value, farmId: '' })} required value={plantingForm.farmerId}>
-                <option value="">Select a farmer</option>
+                <option disabled hidden value="">Select a farmer</option>
                 {farmers.map((farmer) => <option key={farmer.id} value={farmer.id}>{farmer.first_name} {farmer.last_name} · {farmer.barangay_name}</option>)}
               </select></label>
               <label>Farm<select disabled={!plantingForm.farmerId} onChange={(event) => setPlantingForm({ ...plantingForm, farmId: event.target.value })} required value={plantingForm.farmId}>
-                <option value="">Select a farm</option>
+                <option disabled hidden value="">Select a farm</option>
                 {availableFarms.map((farm) => <option key={farm.id} value={farm.id}>{farm.farm_name || `Farm ${farm.id}`}</option>)}
               </select></label>
               <label>Verified rice variety<select onChange={(event) => setPlantingForm({ ...plantingForm, riceVarietyId: event.target.value })} required value={plantingForm.riceVarietyId}>
-                <option value="">Select a variety</option>
+                <option disabled hidden value="">Select a variety</option>
                 {varieties.map((variety) => <option key={variety.id} value={variety.id}>{variety.name} · {variety.growth_duration_days} days</option>)}
               </select></label>
               <label>Planting date<input max={today} onChange={(event) => setPlantingForm({ ...plantingForm, plantingDate: event.target.value })} required type="date" value={plantingForm.plantingDate} /></label>

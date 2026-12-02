@@ -248,7 +248,7 @@ export function QuickActionDialog({ action, refs, onClose, onSaved }) {
         <div className="records-form-grid">
           {(type === 'rice' || type === 'crop' || isBatch) && <>
             <label>{plantingType === 'rice' ? 'Rice variety' : 'Crop'}<select autoFocus onChange={(event) => set({ commodityId: event.target.value })} required value={form.commodityId}>
-              <option value="">Choose…</option>
+              <option disabled hidden value="">Choose…</option>
               {(plantingType === 'rice' ? refs.riceVarieties : refs.cropTypes).map((item) => <option key={item.id} value={item.id}>{item.name}{item.growth_duration_days ? ` (${item.growth_duration_days} days)` : ''}</option>)}
             </select></label>
             <label>Planting date<input max={today} onChange={(event) => set({ plantingDate: event.target.value, season: seasonFor(event.target.value || today) })} required type="date" value={form.plantingDate} /></label>
@@ -260,7 +260,7 @@ export function QuickActionDialog({ action, refs, onClose, onSaved }) {
           </>}
           {type === 'harvest' && <>
             <label className="records-wide-field">What was harvested<select autoFocus onChange={(event) => set({ source: event.target.value })} required value={form.source}>
-              <option value="">Choose…</option>
+              <option disabled hidden value="">Choose…</option>
               {activeRice.length > 0 && <optgroup label="Current plantings on this farm">
                 {activeRice.map((item) => <option key={`r${item.id}`} value={`rice:${item.id}`}>Rice · {item.variety_name} (planted {shortDate(item.planting_date)})</option>)}
                 {activeCrops.map((item) => <option key={`c${item.id}`} value={`crop:${item.id}`}>{item.crop_name} (planted {shortDate(item.planting_date)})</option>)}
@@ -287,7 +287,7 @@ export function QuickActionDialog({ action, refs, onClose, onSaved }) {
             <p className="records-form-hint records-wide-field">The stage is pre-selected from the estimate. Change it only if the field looks different.</p>
           </>}
           {type === 'livestock' && <>
-            <label>Animal<select autoFocus onChange={(event) => set({ categoryId: event.target.value })} required value={form.categoryId}><option value="">Choose…</option>{refs.livestockCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label>Animal<select autoFocus onChange={(event) => set({ categoryId: event.target.value })} required value={form.categoryId}><option disabled hidden value="">Choose…</option>{refs.livestockCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
             <label>Number of heads<input min="1" onChange={(event) => set({ quantity: event.target.value })} required step="1" type="number" value={form.quantity} /></label>
             <label>Acquired on<input max={today} onChange={(event) => set({ acquiredOn: event.target.value })} type="date" value={form.acquiredOn} /></label>
             <label className="records-wide-field">Notes<input maxLength="5000" onChange={(event) => set({ notes: event.target.value })} placeholder="e.g. breed, purpose" value={form.notes} /></label>
@@ -320,7 +320,7 @@ function NewFarmFields({ form, set }) {
   const matches = farmers.filter((item) => `${item.first_name} ${item.last_name} ${item.barangay_name}`.toLowerCase().includes(query.toLowerCase())).slice(0, 200);
   return <>
     <label>Find farmer<input autoFocus onChange={(event) => setQuery(event.target.value)} placeholder="Type a name or barangay" value={query} /></label>
-    <label>Farmer<select onChange={(event) => set({ farmerId: event.target.value })} required value={form.farmerId}><option value="">Choose…</option>{matches.map((item) => <option key={item.id} value={item.id}>{item.last_name}, {item.first_name} · {item.barangay_name}</option>)}</select></label>
+    <label>Farmer<select onChange={(event) => set({ farmerId: event.target.value })} required value={form.farmerId}><option disabled hidden value="">Choose…</option>{matches.map((item) => <option key={item.id} value={item.id}>{item.last_name}, {item.first_name} · {item.barangay_name}</option>)}</select></label>
     <label>Farm name<input maxLength="150" onChange={(event) => set({ farmName: event.target.value })} required value={form.farmName} /></label>
     <label>Area (ha)<input min="0.01" onChange={(event) => set({ areaHectares: event.target.value })} step="0.01" type="number" value={form.areaHectares} /></label>
     <label>Tenure<select onChange={(event) => set({ ownershipType: event.target.value })} value={form.ownershipType}>{['Owner', 'Tenant', 'Leaseholder'].map((item) => <option key={item}>{item}</option>)}</select></label>

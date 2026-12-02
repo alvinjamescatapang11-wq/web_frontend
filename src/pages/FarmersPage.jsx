@@ -113,7 +113,7 @@ export default function FarmersPage() {
               <label>Primary livelihood<input maxLength="150" onChange={(event) => setForm({ ...form, primaryLivelihood: event.target.value })} value={form.primaryLivelihood} /></label>
               {canChooseBarangay && (
                 <label>Barangay<select onChange={(event) => setForm({ ...form, barangayId: event.target.value })} required value={form.barangayId}>
-                  <option value="">Select a barangay</option>
+                  <option disabled hidden value="">Select a barangay</option>
                   {barangays.map((barangay) => <option key={barangay.id} value={barangay.id}>{barangay.name}</option>)}
                 </select></label>
               )}

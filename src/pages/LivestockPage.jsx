@@ -119,9 +119,9 @@ export default function LivestockPage() {
           <h2>Register livestock</h2>
           {categories.length === 0 && <p className="rice-empty">No verified livestock categories are configured. Sample reference values cannot be used.</p>}
           <div className="records-form-grid">
-            <label>Farmer<select onChange={(event) => setForm({ ...form, farmerId: event.target.value, farmId: '' })} required value={form.farmerId}><option value="">Select a farmer</option>{farmers.map((farmer) => <option key={farmer.id} value={farmer.id}>{farmer.first_name} {farmer.last_name} · {farmer.barangay_name}</option>)}</select></label>
+            <label>Farmer<select onChange={(event) => setForm({ ...form, farmerId: event.target.value, farmId: '' })} required value={form.farmerId}><option disabled hidden value="">Select a farmer</option>{farmers.map((farmer) => <option key={farmer.id} value={farmer.id}>{farmer.first_name} {farmer.last_name} · {farmer.barangay_name}</option>)}</select></label>
             <label>Farm (optional)<select onChange={(event) => setForm({ ...form, farmId: event.target.value })} value={form.farmId}><option value="">No farm linked</option>{availableFarms.map((farm) => <option key={farm.id} value={farm.id}>{farm.farm_name || `Farm ${farm.id}`}</option>)}</select></label>
-            <label>Category<select onChange={(event) => setForm({ ...form, categoryId: event.target.value })} required value={form.categoryId}><option value="">Select category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+            <label>Category<select onChange={(event) => setForm({ ...form, categoryId: event.target.value })} required value={form.categoryId}><option disabled hidden value="">Select category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
             <label>Quantity<input min="1" step="1" type="number" onChange={(event) => setForm({ ...form, quantity: event.target.value })} required value={form.quantity} /></label>
             <label>Acquired on<input max={today} onChange={(event) => setForm({ ...form, acquiredOn: event.target.value })} type="date" value={form.acquiredOn} /></label>
             <label>Notes<input maxLength="5000" onChange={(event) => setForm({ ...form, notes: event.target.value })} value={form.notes} /></label>
@@ -131,7 +131,7 @@ export default function LivestockPage() {
         {showHealthForm && <form className="records-form" onSubmit={createHealth}>
           <h2>Record livestock health care</h2>
           <div className="records-form-grid">
-            <label>Livestock<select onChange={(event) => setHealthForm({ ...healthForm, livestockId: event.target.value })} required value={healthForm.livestockId}><option value="">Select a livestock record</option>{records.map((item) => <option key={item.id} value={item.id}>{item.category_name} · {item.farmer_name} ({item.quantity})</option>)}</select></label>
+            <label>Livestock<select onChange={(event) => setHealthForm({ ...healthForm, livestockId: event.target.value })} required value={healthForm.livestockId}><option disabled hidden value="">Select a livestock record</option>{records.map((item) => <option key={item.id} value={item.id}>{item.category_name} · {item.farmer_name} ({item.quantity})</option>)}</select></label>
             <label>Record type<input maxLength="80" onChange={(event) => setHealthForm({ ...healthForm, recordType: event.target.value })} required value={healthForm.recordType} /></label>
             <label>Description<input maxLength="5000" onChange={(event) => setHealthForm({ ...healthForm, description: event.target.value })} required value={healthForm.description} /></label>
             <label>Administered on<input max={today} onChange={(event) => setHealthForm({ ...healthForm, administeredOn: event.target.value })} type="date" value={healthForm.administeredOn} /></label>

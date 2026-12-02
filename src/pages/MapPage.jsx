@@ -392,7 +392,7 @@ export default function MapPage() {
           <button className="map-copy-season" onClick={() => setCopySeason(true)} type="button"><CopyPlus size={14} /> Copy last season</button>
           {mode === 'addfarm' && <div className="map-select-tools"><span><MapPinPlus size={14} /> Click the map where the new farm is.</span></div>}
           {mode === 'select' && <div className="map-select-tools">
-            <select aria-label="Select all farms in a barangay" onChange={(event) => selectBarangay(event.target.value)} value={barangayFilter}><option value="">Select a whole barangay…</option>{barangayNames.map((name) => <option key={name}>{name}</option>)}</select>
+            <select aria-label="Select all farms in a barangay" onChange={(event) => selectBarangay(event.target.value)} value={barangayFilter}><option disabled hidden value="">Select a whole barangay…</option>{barangayNames.map((name) => <option key={name}>{name}</option>)}</select>
             <button aria-pressed={boxing} className={boxing ? 'active' : ''} onClick={() => setBoxing((value) => !value)} type="button"><BoxSelect size={14} /> {boxing ? 'Drag on the map…' : 'Draw a box'}</button>
             <button onClick={selectInView} type="button">Add farms in view</button>
             <button disabled={!selection.size} onClick={() => setSelection(new Set())} type="button">Clear</button>

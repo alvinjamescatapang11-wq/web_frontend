@@ -103,7 +103,7 @@ export default function FarmsPage() {
           <h2>Register a farm</h2>
           <div className="records-form-grid">
             <label>Farmer<select onChange={(event) => setForm({ ...form, farmerId: event.target.value })} required value={form.farmerId}>
-              <option value="">Select a farmer</option>
+              <option disabled hidden value="">Select a farmer</option>
               {farmers.map((farmer) => <option key={farmer.id} value={farmer.id}>{farmer.first_name} {farmer.last_name} · {farmer.barangay_name}</option>)}
             </select></label>
             <label>Farm name<input maxLength="150" onChange={(event) => setForm({ ...form, farmName: event.target.value })} value={form.farmName} /></label>
