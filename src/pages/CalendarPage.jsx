@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CalendarDays, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, ExternalLink, Link2, Plus, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, ExternalLink, Link2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { api, getApiErrorMessage } from '../api/client.js';
@@ -22,6 +22,7 @@ const DURATIONS = [
   { value: '240', label: 'Half day (4 hours)' },
   { value: '480', label: 'Whole day (8 hours)' },
   { value: 'custom', label: 'Custom end date and time' },
+  { value: 'none', label: 'No set end time' },
 ];
 const emptyDraft = (day) => ({ title: '', description: '', eventType: 'meeting', date: day, time: '08:00', duration: '60', endsAt: '', barangayId: '' });
 const SCOPE_TEXT = {
@@ -136,6 +137,35 @@ export default function CalendarPage() {
   function toggle(key) { setVisible((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; }); }
   function openDraft(day) { setMenu(null); setSelectedDay(day); setDraft(emptyDraft(day)); }
 
+  // Edit opens the same form, filled in from the event.
+  function openEdit(item) {
+    setMenu(null);
+    const date = String(item.starts_at).slice(0, 10);
+    const time = String(item.starts_at).slice(11, 16);
+    let duration = 'none';
+    let endsAt = '';
+    if (item.ends_at) {
+      const minutes = Math.round((parseLocal(item.ends_at) - parseLocal(item.starts_at)) / 60000);
+      duration = DURATIONS.some((option) => option.value === String(minutes)) ? String(minutes) : 'custom';
+      endsAt = String(item.ends_at).slice(0, 16).replace(' ', 'T');
+    }
+    setDraft({ id: item.id, title: item.title, description: item.description || '', eventType: item.event_type || 'meeting', date, time, duration, endsAt, barangayId: item.barangay_id ? String(item.barangay_id) : '' });
+  }
+
+  async function deleteEvent(item) {
+    setMenu(null);
+    if (!window.confirm(`Delete "${item.title}"? It will be removed from everyone's calendar and from Google Calendar sync.`)) return;
+    try {
+      await api.delete(`/api/calendar/events/${item.id}`);
+      setEvents((current) => current.filter((event) => !(event.source !== 'system' && String(event.id) === String(item.id))));
+      setDraft(null);
+      toast.success('Event deleted.');
+      loadData(true);
+    } catch (requestError) {
+      toast.error(getApiErrorMessage(requestError));
+    }
+  }
+
   // Right-click (or the keyboard menu key) on a day opens a small menu for that date.
   function openMenu(event, key) {
     event.preventDefault();
@@ -168,6 +198,7 @@ export default function CalendarPage() {
   }, [menu, draft, showSync]);
 
   function draftEnd(current) {
+    if (current.duration === 'none') return null;
     if (current.duration === 'custom') return current.endsAt || null;
     const end = parseLocal(`${current.date}T${current.time}`);
     end.setMinutes(end.getMinutes() + Number(current.duration));
@@ -183,10 +214,13 @@ export default function CalendarPage() {
     try {
       // Barangay personnel always post to their own barangay (the server enforces it).
       const barangayId = canSelectBarangay ? (draft.barangayId ? Number(draft.barangayId) : null) : (user.barangayId ?? null);
-      const response = await api.post('/api/calendar', {
+      const body = {
         title: draft.title, description: draft.description, eventType: draft.eventType,
         startsAt, endsAt, barangayId: canSelectBarangay ? barangayId : null,
-      });
+      };
+      const response = draft.id
+        ? await api.patch(`/api/calendar/events/${draft.id}`, body)
+        : await api.post('/api/calendar', body);
       // Show the new event at once, on its own month and day, then refresh
       // quietly from the server so the list stays authoritative.
       const saved = {
@@ -198,14 +232,15 @@ export default function CalendarPage() {
         starts_at: `${draft.date} ${draft.time}:00`,
         ends_at: endsAt ? `${endsAt.replace('T', ' ')}:00` : null,
         barangay_name: barangays.find((item) => Number(item.id) === Number(barangayId))?.name || (barangayId ? null : 'All barangays'),
+        can_edit: true,
       };
-      setEvents((current) => [...current, saved]);
+      setEvents((current) => [...current.filter((item) => !(draft.id && item.source !== 'system' && String(item.id) === String(draft.id))), saved]);
       setVisible((current) => new Set([...current, 'event']));
       const day = fromKey(draft.date);
       setMonth(new Date(day.getFullYear(), day.getMonth(), 1));
       setSelectedDay(draft.date);
       setDraft(null);
-      toast.success('Calendar event created.');
+      toast.success(draft.id ? 'Event updated.' : 'Calendar event created.');
       loadData(true);
     } catch (requestError) {
       toast.error(getApiErrorMessage(requestError));
@@ -261,7 +296,13 @@ export default function CalendarPage() {
         <small>{showDate && `${fromKey(String(item.starts_at).slice(0, 10)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · `}{timeLabel(item)} · {item.barangay_name || 'All barangays'}</small>
         {item.description && <p>{item.description}</p>}
       </div>
-      <a className="cal-google" href={googleEventLink(item)} rel="noreferrer" target="_blank" title="Add this event to your Google Calendar"><CalendarPlus size={14} /> Google</a>
+      <div className="cal-item-actions">
+        <a className="cal-google" href={googleEventLink(item)} rel="noreferrer" target="_blank" title="Add this event to your Google Calendar"><CalendarPlus size={14} /> Google</a>
+        {canManage && item.can_edit && <>
+          <button className="cal-google" onClick={() => openEdit(item)} type="button"><Pencil size={13} /> Edit</button>
+          <button className="cal-google cal-delete" onClick={() => deleteEvent(item)} type="button"><Trash2 size={13} /> Delete</button>
+        </>}
+      </div>
     </li>
   );
 
@@ -302,13 +343,16 @@ export default function CalendarPage() {
           </div>
         </div>
         {error && <div className="records-error" role="alert">{error}<button onClick={() => loadData()} type="button">Retry</button></div>}
-        <p className="records-form-hint cal-tip">{canManage ? 'To add an event, right-click a date on the calendar and choose Add event on this date.' : 'Right-click a date to view its schedule.'}</p>
+        <p className="records-form-hint cal-tip">{canManage ? 'Right-click a date to add an event on it, or to edit or delete that day\'s events. You can also edit or delete an event from the day list.' : 'Right-click a date to view its schedule.'}</p>
 
         {menu && <>
           <div className="cal-menu-backdrop" onClick={() => setMenu(null)} onContextMenu={(event) => { event.preventDefault(); setMenu(null); }} />
           <div className="cal-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
             <div className="cal-menu-title">{fromKey(menu.day).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}</div>
             {canManage && <button autoFocus onClick={() => openDraft(menu.day)} role="menuitem" type="button"><Plus size={14} /> Add event on this date</button>}
+            {canManage && (byDay.get(menu.day) || []).filter((item) => item.can_edit && item.source !== 'system').slice(0, 4).map((item) => (
+              <button key={`edit-${item.id}`} onClick={() => openEdit(item)} role="menuitem" type="button"><Pencil size={14} /> Edit “{item.title.length > 26 ? `${item.title.slice(0, 26)}…` : item.title}”</button>
+            ))}
             <button autoFocus={!canManage} onClick={() => { setSelectedDay(menu.day); setMenu(null); }} role="menuitem" type="button"><CalendarDays size={14} /> View this day</button>
             <button onClick={() => setMenu(null)} role="menuitem" type="button"><X size={14} /> Cancel</button>
           </div>
@@ -317,7 +361,7 @@ export default function CalendarPage() {
         {draft && <div className="cal-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDraft(null); }}>
           <form aria-labelledby="cal-dialog-title" aria-modal="true" className="records-form cal-dialog" onSubmit={createEvent} role="dialog">
             <div className="cal-dialog-head">
-              <div><h2 id="cal-dialog-title">Add event</h2><p className="records-form-hint">{fromKey(draft.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p></div>
+              <div><h2 id="cal-dialog-title">{draft.id ? 'Edit event' : 'Add event'}</h2><p className="records-form-hint">{fromKey(draft.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p></div>
               <button aria-label="Close" className="records-text-button" onClick={() => setDraft(null)} type="button"><X size={15} /></button>
             </div>
             <div className="records-form-grid">
@@ -333,7 +377,8 @@ export default function CalendarPage() {
               <label className="records-wide-field">Description<input maxLength="10000" onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="Venue, what to bring, who should attend" value={draft.description} /></label>
             </div>
             <div className="cal-dialog-actions">
-              <button className="records-primary" disabled={saving} type="submit">{saving ? 'Saving…' : 'Save event'}</button>
+              <button className="records-primary" disabled={saving} type="submit">{saving ? 'Saving…' : draft.id ? 'Save changes' : 'Save event'}</button>
+              {draft.id && <button className="records-primary secondary cal-delete" onClick={() => deleteEvent(draft)} type="button"><Trash2 size={14} /> Delete</button>}
               <button className="records-primary secondary" onClick={() => setDraft(null)} type="button">Cancel</button>
             </div>
           </form>
