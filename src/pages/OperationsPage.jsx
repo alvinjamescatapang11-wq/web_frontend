@@ -192,15 +192,8 @@ export default function OperationsPage() {
         </form>}
 
         <section className="records-form calendar-feed-card">
-          <div><h2>Subscribe in Google Calendar</h2><p className="records-form-hint">Create a private iCal link for the calendar events visible to your account, including planting dates, expected harvests, and livestock health due dates from the farm records. Anyone with the link can view those events.</p></div>
-          <div className="calendar-feed-actions">
-            <button className="records-primary secondary" disabled={savingFeed} onClick={createCalendarFeed} type="button">{savingFeed ? 'Working…' : 'Create or rotate feed link'}</button>
-            <button className="records-text-button" disabled={savingFeed} onClick={revokeCalendarFeed} type="button">Revoke feed</button>
-          </div>
-          {calendarFeedUrl && <div className="calendar-feed-link">
-            <input aria-label="Private calendar feed URL" readOnly value={calendarFeedUrl} />
-            <button className="records-primary" onClick={copyCalendarFeed} type="button">Copy link</button>
-          </div>}
+          <div><h2>Calendar and Google Calendar sync</h2><p className="records-form-hint">The month calendar, farm-record dates, and Google Calendar sync are on the Calendar page.</p></div>
+          <div className="calendar-feed-actions"><Link className="records-primary" to="/calendar"><CalendarDays size={15} /> Open calendar</Link></div>
         </section>
 
         <div className="operations-grid">

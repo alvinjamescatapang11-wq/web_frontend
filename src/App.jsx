@@ -54,6 +54,7 @@ import LivestockPage from './pages/LivestockPage.jsx';
 import ProductionPage from './pages/ProductionPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import OperationsPage from './pages/OperationsPage.jsx';
+import CalendarPage from './pages/CalendarPage.jsx';
 import AuditLogsPage from './pages/AuditLogsPage.jsx';
 import MapPage from './pages/MapPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
@@ -449,7 +450,7 @@ function DashboardPage() {
           <a className="dashboard-nav-link" href="/reports" onClick={() => setMenuOpen(false)}><ClipboardList size={18} /><span>Reports &amp; exports</span></a>
           <a className="dashboard-nav-link" href="/analytics" onClick={() => setMenuOpen(false)}><BarChart3 size={18} /><span>Harvest analytics</span></a>
           <a className="dashboard-nav-link" href="/communications" onClick={() => setMenuOpen(false)}><MessageCircle size={18} /><span>Communications</span></a>
-          <a className="dashboard-nav-link" href="/calendar" onClick={() => setMenuOpen(false)}><CalendarDays size={18} /><span>Calendar &amp; updates</span></a>
+          <a className="dashboard-nav-link" href="/calendar" onClick={() => setMenuOpen(false)}><CalendarDays size={18} /><span>Calendar</span></a>
           <a className="dashboard-nav-link" href="/map" onClick={() => setMenuOpen(false)}><MapPin size={18} /><span>Farm coordinate map</span></a>
           <a className="dashboard-nav-link" href="/presentation-demo" onClick={() => setMenuOpen(false)}><ClipboardList size={18} /><span>Presentation demo</span></a>
           <a className="dashboard-nav-link" href="/settings" onClick={() => setMenuOpen(false)}><Settings size={18} /><span>Profile &amp; security</span></a>
@@ -616,6 +617,7 @@ function FarmerDashboardPage() {
           <a className="dashboard-nav-link" href="/reports" onClick={() => setMenuOpen(false)}><BarChart3 size={18} /><span>Harvest reports</span></a>
           <a className="dashboard-nav-link" href="/analytics" onClick={() => setMenuOpen(false)}><BarChart3 size={18} /><span>Harvest trends</span></a>
           <a className="dashboard-nav-link" href="/communications" onClick={() => setMenuOpen(false)}><MessageCircle size={18} /><span>Communications</span></a>
+          <a className="dashboard-nav-link" href="/calendar" onClick={() => setMenuOpen(false)}><CalendarDays size={18} /><span>My calendar</span></a>
           <a className="dashboard-nav-link" href="/map" onClick={() => setMenuOpen(false)}><MapPin size={18} /><span>Farm coordinate map</span></a>
           <a className="dashboard-nav-link" href="/presentation-demo" onClick={() => setMenuOpen(false)}><ClipboardList size={18} /><span>Presentation demo</span></a>
           <a className="dashboard-nav-link" href="/settings" onClick={() => setMenuOpen(false)}><Settings size={18} /><span>Profile &amp; security</span></a>
@@ -790,7 +792,7 @@ function AppRoutes() {
         <Route path="/production" element={<ProductionPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/communications" element={<OperationsPage />} />
-        <Route path="/calendar" element={<OperationsPage />} />
+        <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/map" element={<MapPage />} />
         <Route path="/presentation-demo" element={<PresentationDemoPage />} />
         <Route path="/settings" element={<ProfilePage />} />
